@@ -8,11 +8,13 @@ uniform mat4 ModelViewMat;
 uniform mat4 ProjMat;
 
 out vec2 localPos;
+out vec2 clipPos;
 out vec4 vertexColor;
 
 void main() {
     gl_Position = ProjMat * ModelViewMat * vec4(Position, 1.0);
     // UV0 несёт координаты относительно центра фигуры в GUI-пикселях.
     localPos = UV0;
+    clipPos = Position.xy;
     vertexColor = Color;
 }

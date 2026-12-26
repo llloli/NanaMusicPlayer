@@ -32,6 +32,8 @@ final class McFrameCapture {
     private final FrameTexture[] slotRefs = new FrameTexture[SLOTS];
     private TextureTarget blurTarget;
     private FrameTexture blurRef;
+    private TextureTarget effectFrameTarget;
+    private FrameTexture effectFrameRef;
     private PostChain blur;
     private boolean blurBroken;
     private boolean copyBroken;
@@ -57,6 +59,30 @@ final class McFrameCapture {
                 slotRefs[slot] = new FrameTexture("luminaui:frame/snapshot" + slot, t);
             }
             return slotRefs[slot];
+        } catch (RuntimeException e) {
+            copyBroken = true;
+            return null;
+        } finally {
+            main.bindWrite(true);
+        }
+    }
+
+    /**
+     * 抓取当前主画面，供水痕等自研光学着色器采样。和裁剪用的快照槽分开保存，
+     * 避免同一帧里裁剪栈还持有快照时被覆盖。返回的纹理原点在左下角。
+     */
+    TextureRef effectFrame() {
+        if (copyBroken) {
+            return null;
+        }
+        RenderTarget main = Minecraft.getInstance().getMainRenderTarget();
+        try {
+            TextureTarget t = effectFrameTarget = ensure(effectFrameTarget, main);
+            copy(main, t);
+            if (effectFrameRef == null) {
+                effectFrameRef = new FrameTexture("luminaui:frame/effect", t);
+            }
+            return effectFrameRef;
         } catch (RuntimeException e) {
             copyBroken = true;
             return null;
@@ -168,6 +194,11 @@ final class McFrameCapture {
             blurTarget.destroyBuffers();
             blurTarget = null;
             blurRef = null;
+        }
+        if (effectFrameTarget != null) {
+            effectFrameTarget.destroyBuffers();
+            effectFrameTarget = null;
+            effectFrameRef = null;
         }
     }
 }

@@ -58,6 +58,10 @@ public abstract class AbstractCanvas implements Canvas {
     private final int[] roundDepth = new int[MAX_ROUND_CLIPS];
     private final float[] roundRect = new float[MAX_ROUND_CLIPS * ROUND_STRIDE];
     private final TextureRef[] roundSnapshot = new TextureRef[MAX_ROUND_CLIPS];
+    /** 不抓快照的 SDF 圆角遮罩栈；深度与 save() 对齐。 */
+    private int shaderClipCount;
+    private final int[] shaderClipDepth = new int[MAX_ROUND_CLIPS];
+    private final float[] shaderClipRect = new float[MAX_ROUND_CLIPS * ROUND_STRIDE];
     private float appliedX0;
     private float appliedY0;
     private float appliedX1;
@@ -83,9 +87,15 @@ public abstract class AbstractCanvas implements Canvas {
         blend = BlendMode.NORMAL;
         appliedBlend = BlendMode.NORMAL;
         roundCount = 0;
+        shaderClipCount = 0;
     }
 
     protected void endFrame() {
+        if (shaderClipCount > 0) {
+            // 正常后端会在收尾前提交批处理；这里再兜底一次，确保最后一批仍受圆角遮罩约束。
+            flushPendingQuads();
+            shaderClipCount = 0;
+        }
         while (roundCount > 0) {
             paintRoundCorners(--roundCount);
         }
@@ -133,7 +143,15 @@ public abstract class AbstractCanvas implements Canvas {
         if (depth == 0) {
             throw new IllegalStateException("Canvas.restore() without save()");
         }
-        depth--;
+        int nextDepth = depth - 1;
+        if (shaderClipCount > 0 && shaderClipDepth[shaderClipCount - 1] > nextDepth) {
+            // 先把这一层已经攒下的四边形按旧遮罩提交，再退出遮罩。
+            flushPendingQuads();
+        }
+        while (shaderClipCount > 0 && shaderClipDepth[shaderClipCount - 1] > nextDepth) {
+            shaderClipCount--;
+        }
+        depth = nextDepth;
         int base = depth * STATE_SIZE;
         float[] s = stack;
         tx = s[base];
@@ -224,6 +242,91 @@ public abstract class AbstractCanvas implements Canvas {
         return snapshotSlots() > 0;
     }
 
+    @Override
+    public final void clipRoundRectShader(float x, float y, float w, float h, Radii radii) {
+        if (!supportsShaderClip()) {
+            clipRoundRect(x, y, w, h, radii);
+            return;
+        }
+        if (radii == null || radii.isZero() || w <= 0f || h <= 0f) {
+            clipRect(x, y, w, h);
+            return;
+        }
+        if (shaderClipCount >= MAX_ROUND_CLIPS) {
+            clipRect(x, y, w, h);
+            return;
+        }
+        float x0 = tx + x * sx;
+        float y0 = ty + y * sy;
+        float x1 = x0 + w * sx;
+        float y1 = y0 + h * sy;
+        // 先把旧遮罩下已攒好的普通四边形提交，再切换遮罩。
+        flushPendingQuads();
+        float k = Math.min(sx, sy);
+        float max = Math.min(x1 - x0, y1 - y0) * 0.5f;
+        int i = shaderClipCount++;
+        int b = i * ROUND_STRIDE;
+        shaderClipDepth[i] = depth;
+        shaderClipRect[b] = x0;
+        shaderClipRect[b + 1] = y0;
+        shaderClipRect[b + 2] = x1;
+        shaderClipRect[b + 3] = y1;
+        shaderClipRect[b + 4] = Math.min(radii.topLeft() * k, max);
+        shaderClipRect[b + 5] = Math.min(radii.topRight() * k, max);
+        shaderClipRect[b + 6] = Math.min(radii.bottomRight() * k, max);
+        shaderClipRect[b + 7] = Math.min(radii.bottomLeft() * k, max);
+    }
+
+    @Override
+    public final boolean supportsRoundClipShader() {
+        return supportsShaderClip();
+    }
+
+    /** 后端是否具备无快照 SDF 圆角遮罩所需的全部着色器。 */
+    protected boolean supportsShaderClip() {
+        return false;
+    }
+
+    /** 提交尚未落到 GPU 的批处理；供切换圆角遮罩时使用。 */
+    protected void flushPendingQuads() {
+    }
+
+    protected final boolean shaderClipActive() {
+        return shaderClipCount > 0;
+    }
+
+    protected final float shaderClipX0() {
+        return shaderClipRect[(shaderClipCount - 1) * ROUND_STRIDE];
+    }
+
+    protected final float shaderClipY0() {
+        return shaderClipRect[(shaderClipCount - 1) * ROUND_STRIDE + 1];
+    }
+
+    protected final float shaderClipX1() {
+        return shaderClipRect[(shaderClipCount - 1) * ROUND_STRIDE + 2];
+    }
+
+    protected final float shaderClipY1() {
+        return shaderClipRect[(shaderClipCount - 1) * ROUND_STRIDE + 3];
+    }
+
+    protected final float shaderClipTopLeft() {
+        return shaderClipRect[(shaderClipCount - 1) * ROUND_STRIDE + 4];
+    }
+
+    protected final float shaderClipTopRight() {
+        return shaderClipRect[(shaderClipCount - 1) * ROUND_STRIDE + 5];
+    }
+
+    protected final float shaderClipBottomRight() {
+        return shaderClipRect[(shaderClipCount - 1) * ROUND_STRIDE + 6];
+    }
+
+    protected final float shaderClipBottomLeft() {
+        return shaderClipRect[(shaderClipCount - 1) * ROUND_STRIDE + 7];
+    }
+
     /** Закрасить углы за скруглением клипа {@code i} снимком фона, сделанным до детей. */
     private void paintRoundCorners(int i) {
         TextureRef snap = roundSnapshot[i];
@@ -267,6 +370,21 @@ public abstract class AbstractCanvas implements Canvas {
     protected boolean paintRoundClipMask(TextureRef snap, float x0, float y0, float x1, float y1,
                                          float rTL, float rTR, float rBR, float rBL) {
         return false;
+    }
+
+    /** 提交当前矩形裁剪状态，供自定义着色器绘制前调用。 */
+    protected final void syncCanvasClip() {
+        syncClip();
+    }
+
+    /** 当前 Canvas 变换下的屏幕 X 坐标。 */
+    protected final float screenX(float x) {
+        return tx + x * sx;
+    }
+
+    /** 当前 Canvas 变换下的屏幕 Y 坐标。 */
+    protected final float screenY(float y) {
+        return ty + y * sy;
     }
 
     /** 画布视图宽度（GUI / 画布坐标单位）。 */

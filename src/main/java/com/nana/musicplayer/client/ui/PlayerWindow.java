@@ -1077,6 +1077,7 @@ public final class PlayerWindow {
     private static final Signal<Boolean> SETTINGS_PLAYLIST = Signal.of(false);
     private static boolean daily30Focused;
     static final Signal<Float> BACKGROUND_BLUR = Signal.of(0f);
+    private static final Signal<Boolean> WEATHER_EFFECTS_ENABLED = Signal.of(true);
     /** 歌词颜色是否跟随当前封面取色（与配置同步）。 */
     private static final Signal<Boolean> LYRIC_FOLLOW_COVER = Signal.of(true);
     private static final Signal<Boolean> LYRIC_GRADIENT = Signal.of(false);
@@ -2855,6 +2856,15 @@ public final class PlayerWindow {
         return BACKGROUND_BLUR;
     }
 
+    public static Signal<Boolean> weatherEffectsEnabled() {
+        return WEATHER_EFFECTS_ENABLED;
+    }
+
+    /** 离开世界或窗口真正关闭时清理天气引擎；缩放重建界面不会调用。 */
+    public static void shutdownWeather() {
+        WeatherManager.shutdown();
+    }
+
     /** 开始捕获按键，以修改打开播放器的快捷键。 */
     public static void startKeyCapture() {
         com.nana.musicplayer.client.KeyBindings.startCaptureLumina();
@@ -3868,6 +3878,9 @@ public final class PlayerWindow {
             debugBound = true;
             DEBUG_LOG.subscribe(value ->
                     com.nana.musicplayer.client.DebugLog.setEnabled(Boolean.TRUE.equals(value)));
+            WEATHER_EFFECTS_ENABLED.subscribe(value ->
+                    com.nana.musicplayer.config.MusicPlayerConfig.setWeatherEffectsEnabled(
+                            Boolean.TRUE.equals(value)));
             FOLLOW_GAME_ZOOM.subscribe(value -> {
                 if (!refreshingZoom) {
                     onZoomChanged();
@@ -3922,6 +3935,8 @@ public final class PlayerWindow {
         setText("customZoom-value", String.format("%.2fx", CUSTOM_ZOOM.peek()));
         APP_TITLE.set(com.nana.musicplayer.config.MusicPlayerConfig.appTitle());
         setText("app-title", APP_TITLE.peek());
+        WEATHER_EFFECTS_ENABLED.set(
+                com.nana.musicplayer.config.MusicPlayerConfig.weatherEffectsEnabled());
         // 元素是全新的：强制每帧同步重新绘制图标和正在播放文本。
         shownPlaying = null;
         if (playIconTransition != null) {
@@ -3986,6 +4001,7 @@ public final class PlayerWindow {
         BackgroundManager.reset();
         BackgroundManager.refreshBackgroundSettings();
         BackgroundManager.refreshCardBackground();
+        WeatherManager.attach();
         SearchPanel.reset();
         shownQuality = null;
         breathStep = -1;

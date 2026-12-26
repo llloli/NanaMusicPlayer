@@ -53,6 +53,7 @@ public final class MusicPlayerConfig {
     public static final ModConfigSpec.ConfigValue<String> BACKGROUND_IMAGE;
     public static final ModConfigSpec.ConfigValue<String> APP_TITLE;
     public static final ModConfigSpec.DoubleValue BACKGROUND_BLUR;
+    public static final ModConfigSpec.BooleanValue WEATHER_EFFECTS_ENABLED;
     public static final ModConfigSpec.BooleanValue FOLLOW_GAMEGUI_ZOOM;
     public static final ModConfigSpec.DoubleValue CUSTOM_ZOOM_SCALE;
     public static final ModConfigSpec.ConfigValue<String> IMAGE_PICKER_PATH;
@@ -216,6 +217,10 @@ public final class MusicPlayerConfig {
         BACKGROUND_BLUR = BUILDER
                 .comment("背景模糊强度，0..1")
                 .defineInRange("backgroundBlur", 0.0d, 0.0d, 1.0d);
+
+        WEATHER_EFFECTS_ENABLED = BUILDER
+                .comment("天气特效")
+                .define("weatherEffectsEnabled", false);
 
         FOLLOW_GAMEGUI_ZOOM = BUILDER
                 .comment("界面尺寸跟随游戏 GUI 缩放")
@@ -425,6 +430,16 @@ public final class MusicPlayerConfig {
 
     public static void setBackgroundBlur(float value) {
         BACKGROUND_BLUR.set((double) Math.max(0f, Math.min(1f, value)));
+        SPEC.save();
+    }
+
+    /** 主界面天气特效开关。 */
+    public static boolean weatherEffectsEnabled() {
+        return WEATHER_EFFECTS_ENABLED.get();
+    }
+
+    public static void setWeatherEffectsEnabled(boolean value) {
+        WEATHER_EFFECTS_ENABLED.set(value);
         SPEC.save();
     }
 

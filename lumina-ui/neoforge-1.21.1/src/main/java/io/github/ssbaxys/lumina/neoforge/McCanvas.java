@@ -12,6 +12,7 @@ import com.mojang.blaze3d.vertex.VertexFormat;
 import io.github.ssbaxys.lumina.Lumina;
 import io.github.ssbaxys.lumina.render.AbstractCanvas;
 import io.github.ssbaxys.lumina.render.BlendMode;
+import io.github.ssbaxys.lumina.render.Color;
 import io.github.ssbaxys.lumina.render.EntityOptions;
 import io.github.ssbaxys.lumina.render.ShapePaint;
 import io.github.ssbaxys.lumina.render.TextMetrics;
@@ -32,12 +33,13 @@ import org.lwjgl.opengl.GL11;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Consumer;
 
 /**
  * Бэкенд Canvas для 1.21.1. Простые прямоугольники и произвольные четырёхугольники копятся в один
  * буфер и рисуются одним вызовом до смены состояния; скруглённые фигуры и градиенты идут через SDF-шейдер.
  */
-final class McCanvas extends AbstractCanvas {
+final class McCanvas extends AbstractCanvas implements ShaderQuadCanvas {
     private GuiGraphics graphics;
     private BufferBuilder quadBatch;
     private boolean scissor;
@@ -117,8 +119,104 @@ final class McCanvas extends AbstractCanvas {
         BufferBuilder bb = quadBatch;
         quadBatch = null;
         setupBlend();
+        if (shaderClipActive()) {
+            ShaderInstance clipped = LuminaShaders.clippedColor();
+            if (clipped != null) {
+                applyShaderClip(clipped);
+                RenderSystem.setShader(() -> clipped);
+                draw(bb);
+                return;
+            }
+        }
         RenderSystem.setShader(GameRenderer::getPositionColorShader);
         draw(bb);
+    }
+
+    @Override
+    protected void flushPendingQuads() {
+        flushQuads();
+    }
+
+    @Override
+    protected boolean supportsShaderClip() {
+        return LuminaShaders.clippedColor() != null
+                && LuminaShaders.roundedRect() != null
+                && LuminaShaders.roundedTexture() != null;
+    }
+
+    /** 把当前 SDF 圆角遮罩写入使用 Position.xy 作为片元坐标的绘制着色器。 */
+    private void applyShaderClip(ShaderInstance shader) {
+        if (shader == null) {
+            return;
+        }
+        if (!shaderClipActive()) {
+            shader.safeGetUniform("ClipEnabled").set(0f);
+            return;
+        }
+        float x0 = shaderClipX0();
+        float y0 = shaderClipY0();
+        float x1 = shaderClipX1();
+        float y1 = shaderClipY1();
+        shader.safeGetUniform("ClipEnabled").set(1f);
+        shader.safeGetUniform("ClipCenter").set((x0 + x1) * 0.5f, (y0 + y1) * 0.5f);
+        shader.safeGetUniform("ClipHalfSize").set((x1 - x0) * 0.5f, (y1 - y0) * 0.5f);
+        shader.safeGetUniform("ClipRadii").set(shaderClipBottomRight(), shaderClipTopRight(),
+                shaderClipBottomLeft(), shaderClipTopLeft());
+    }
+
+    @Override
+    public void drawShaderQuad(ShaderInstance shader, float x, float y, float width, float height,
+                               float u0, float v0, float u1, float v1, int tint,
+                               Consumer<ShaderInstance> configure) {
+        if (shader == null || width <= 0f || height <= 0f) {
+            return;
+        }
+        // 先让 Canvas 当前的矩形裁剪生效；其中可能同步提交旧裁剪下的批处理。
+        syncCanvasClip();
+        flushQuads();
+        clearDepth();
+        float x0 = screenX(x);
+        float y0 = screenY(y);
+        float x1 = screenX(x + width);
+        float y1 = screenY(y + height);
+        applyShaderClip(shader);
+        RenderSystem.setShader(() -> shader);
+        // 让调用方完全控制 Sampler0；避免 VertexBuffer.drawWithShader 把 RenderSystem 中
+        // 默认的 2D 纹理自动绑到单位 0（例如使用 3D 噪声纹理时）。
+        // 这里必须用有效的空纹理 0，不能写 -1：立即绘制路径会把 RenderSystem 的
+        // 纹理 ID 交给 glBindTexture，-1 会被驱动判为无效纹理名并刷 GL_INVALID_OPERATION。
+        int previousTexture0 = RenderSystem.getShaderTexture(0);
+        RenderSystem.setShaderTexture(0, 0);
+        try {
+            if (configure != null) {
+                configure.accept(shader);
+            }
+            setupBlend();
+            int color = Color.mulAlpha(tint, opacity());
+            Matrix4f m = pose();
+            BufferBuilder bb = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
+            bb.addVertex(m, x0, y0, 0f).setUv(u0, v0).setColor(color);
+            bb.addVertex(m, x0, y1, 0f).setUv(u0, v1).setColor(color);
+            bb.addVertex(m, x1, y1, 0f).setUv(u1, v1).setColor(color);
+            bb.addVertex(m, x1, y0, 0f).setUv(u1, v0).setColor(color);
+            draw(bb);
+        } finally {
+            RenderSystem.setShaderTexture(0, previousTexture0);
+        }
+    }
+
+    @Override
+    public TextureRef captureEffectFrame() {
+        return frames.effectFrame();
+    }
+
+    @Override
+    public boolean bindEffectFrameTexture(TextureRef frame, int textureUnit) {
+        if (frame instanceof McFrameCapture.FrameTexture frameTexture) {
+            RenderSystem.setShaderTexture(textureUnit, frameTexture.target().getColorTextureId());
+            return true;
+        }
+        return false;
     }
 
     private static void draw(BufferBuilder bb) {
@@ -157,6 +255,7 @@ final class McCanvas extends AbstractCanvas {
             shader.safeGetUniform("CutHalfSize").set(0f, 0f);
         }
         applyPaint(shader, paint);
+        applyShaderClip(shader);
         setupBlend();
         RenderSystem.setShader(() -> shader);
         Matrix4f m = pose();
@@ -209,6 +308,7 @@ final class McCanvas extends AbstractCanvas {
         shader.safeGetUniform("HalfSize").set((x1 - x0) * 0.5f, (y1 - y0) * 0.5f);
         shader.safeGetUniform("Radii").set(rBR, rTR, rBL, rTL);
         shader.safeGetUniform("TexRect").set(u0, tv0, u1, tv1);
+        applyShaderClip(shader);
         setupBlend();
         RenderSystem.setShader(() -> shader);
         if (location != null) {

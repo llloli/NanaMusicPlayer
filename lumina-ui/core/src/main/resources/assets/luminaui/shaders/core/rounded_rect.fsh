@@ -27,9 +27,16 @@ uniform vec4 GradStopsA;
 uniform vec4 GradStopsB;
 
 in vec2 localPos;
+in vec2 clipPos;
 in vec4 vertexColor;
 
 out vec4 fragColor;
+
+// 画布坐标下的 SDF 圆角遮罩；ClipEnabled 为 0 时完全不参与计算。
+uniform float ClipEnabled;
+uniform vec2 ClipCenter;
+uniform vec2 ClipHalfSize;
+uniform vec4 ClipRadii;
 
 const float PI = 3.14159265;
 
@@ -215,6 +222,11 @@ void main() {
         float noise = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
         g.rgb = clamp(g.rgb + noise / 255.0, 0.0, 1.0);
         color *= g;
+    }
+    if (ClipEnabled > 0.5) {
+        float clipD = roundedBoxSdf(clipPos - ClipCenter, ClipHalfSize, ClipRadii);
+        float clipAA = max(fwidth(clipD), 1e-4);
+        alpha *= clamp(0.5 - clipD / clipAA, 0.0, 1.0);
     }
     if (color.a * alpha < 0.002) {
         discard;

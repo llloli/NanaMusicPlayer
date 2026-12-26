@@ -4,6 +4,11 @@ import com.nana.musicplayer.NanaMusicPlayer;
 import com.nana.musicplayer.client.ui.LayoutBoundsGate;
 import com.nana.musicplayer.client.ui.PlayerScreen;
 import com.nana.musicplayer.client.ui.PlayerWindow;
+import com.nana.musicplayer.client.weather.PrecipitationType;
+import com.nana.musicplayer.client.weather.WeatherDebug;
+import com.nana.musicplayer.client.weather.WeatherReading;
+import com.nana.musicplayer.client.weather.render.VolumetricCloudRenderer;
+import com.nana.musicplayer.client.weather.render.WaterFilmRenderer;
 import com.mojang.brigadier.CommandDispatcher;
 import io.github.ssbaxys.lumina.widget.TextField;
 import net.minecraft.client.Minecraft;
@@ -17,6 +22,7 @@ import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.RegisterClientCommandsEvent;
 import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
+import net.neoforged.neoforge.client.event.RegisterShadersEvent;
 import net.neoforged.neoforge.client.event.RenderGuiEvent;
 import net.neoforged.neoforge.client.event.ScreenEvent;
 import org.lwjgl.glfw.GLFW;
@@ -49,11 +55,19 @@ public final class ClientEvents {
                     .setTheme(io.github.ssbaxys.lumina.style.Theme.light()));
             // 播放失败消息在客户端启动后就绑定，不依赖玩家窗口是否打开。
             event.enqueueWork(PlayerWindow::bindFailureNotifications);
+            // 体积云的 64³ 噪声体积在后台生成，避免第一次打开播放器时卡住渲染线程。
+            VolumetricCloudRenderer.prepareNoise();
         }
 
         @SubscribeEvent
         public static void onRegisterKeyMappings(RegisterKeyMappingsEvent event) {
             event.register(KeyBindings.OPEN_LUMINA);
+        }
+
+        @SubscribeEvent
+        public static void onRegisterShaders(RegisterShadersEvent event) {
+            VolumetricCloudRenderer.registerShader(event);
+            WaterFilmRenderer.registerShader(event);
         }
     }
 
@@ -83,6 +97,8 @@ public final class ClientEvents {
                 com.nana.musicplayer.music.MusicLibrary.get().controller()
                         .maybePrefetchQueue();
             }
+            // 积雪不随主界面关闭而清零；雪停后的融雪在客户端 tick 里持续推进。
+            com.nana.musicplayer.client.weather.SnowCover.get().tick();
         }
 
         /** 打开快捷键也可以关闭 Lumina 窗口（弹窗打开时仍由 Esc 处理）。 */
@@ -118,6 +134,52 @@ public final class ClientEvents {
         public static void onRegisterClientCommands(RegisterClientCommandsEvent event) {
             registerLayoutCommand(event.getDispatcher(), "nanamusicplayer");
             registerLayoutCommand(event.getDispatcher(), "nmp");
+            registerWeatherCommand(event.getDispatcher(), "nanamusicplayer");
+            registerWeatherCommand(event.getDispatcher(), "nmp");
+        }
+
+        private static void registerWeatherCommand(CommandDispatcher<CommandSourceStack> dispatcher,
+                                                    String root) {
+            dispatcher.register(Commands.literal(root)
+                    .then(Commands.literal("weather")
+                            .executes(context -> {
+                                WeatherReading forced = WeatherDebug.forced();
+                                String message = forced == null
+                                        ? "天气特效调试：自动跟随当前世界"
+                                        : "天气特效调试：手动预览 " + WeatherDebug.label();
+                                context.getSource().sendSuccess(() -> Component.literal(message), false);
+                                return 1;
+                            })
+                            .then(Commands.literal("auto").executes(context -> {
+                                WeatherDebug.clear();
+                                context.getSource().sendSuccess(() -> Component.literal(
+                                        "天气特效调试：已恢复自动跟随"), false);
+                                return 1;
+                            }))
+                            .then(force("clear", "晴天",
+                                    new WeatherReading(true, false, false, PrecipitationType.NONE)))
+                            .then(force("cloudy", "阴天",
+                                    new WeatherReading(true, true, false, PrecipitationType.NONE)))
+                            .then(force("rain", "下雨",
+                                    new WeatherReading(true, true, false, PrecipitationType.RAIN)))
+                            .then(force("snow", "下雪",
+                                    new WeatherReading(true, true, false, PrecipitationType.SNOW)))
+                            .then(force("thunder", "只打雷",
+                                    new WeatherReading(true, true, true, PrecipitationType.NONE)))
+                            .then(force("rain_thunder", "下雨并打雷",
+                                    new WeatherReading(true, true, true, PrecipitationType.RAIN)))
+                            .then(force("snow_thunder", "下雪并打雷",
+                                    new WeatherReading(true, true, true, PrecipitationType.SNOW)))));
+        }
+
+        private static com.mojang.brigadier.builder.LiteralArgumentBuilder<CommandSourceStack> force(
+                String name, String label, WeatherReading reading) {
+            return Commands.literal(name).executes(context -> {
+                WeatherDebug.force(label, reading);
+                context.getSource().sendSuccess(() -> Component.literal(
+                        "天气特效调试：手动预览 " + label), false);
+                return 1;
+            });
         }
 
         private static void registerLayoutCommand(CommandDispatcher<CommandSourceStack> dispatcher,
@@ -202,6 +264,8 @@ public final class ClientEvents {
             library.clearCaches();
             com.nana.musicplayer.client.ui.MusicRoomPanel.onDisconnect();
             com.nana.musicplayer.client.ui.UiMemory.clear();
+            PlayerWindow.shutdownWeather();
+            com.nana.musicplayer.client.weather.SnowCover.get().clear();
             PlayerWindow.resetListTabMemory();
         }
     }

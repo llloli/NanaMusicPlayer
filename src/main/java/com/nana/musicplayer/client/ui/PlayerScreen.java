@@ -191,6 +191,7 @@ public final class PlayerScreen extends LuminaScreen {
                         .signal("settingsAppearance", PlayerWindow.settingsAppearance())
                         .signal("settingsPlaylist", PlayerWindow.settingsPlaylist())
                         .signal("backgroundBlur", PlayerWindow.backgroundBlur())
+                        .signal("weatherEffectsEnabled", PlayerWindow.weatherEffectsEnabled())
                         .handler("pick-background", BackgroundManager::pickBackground)
                         .handler("clear-background", BackgroundManager::clearBackground)
                         .signal("lyricFollowCover", PlayerWindow.lyricFollowCover())
@@ -243,10 +244,23 @@ public final class PlayerScreen extends LuminaScreen {
                         .handler("toggle-volume", PlayerWindow::toggleVolumePopup))
                 .resources(UiFiles::read)
                         .onBuild(PlayerWindow::attach);
-        view.width(Dim.px(metrics.windowWidth()))
-                .height(Dim.px(metrics.windowHeight()));
+        // 窗口自身的边界固定到整数 GUI 像素，且与屏幕同奇偶，保证居中偏移也是整数。
+        // 天气层现在由着色器 SDF 圆角遮罩裁切，不再需要把宿主向内缩；但整数窗口仍能让宿主
+        // scissor、背景 SDF 纹理和天气边缘落在稳定的像素网格上，避免半像素导致的直边锯齿/细缝。
+        int screenWidth = metrics.screenWidth();
+        int screenHeight = metrics.screenHeight();
+        int windowWidth = Math.max(1, Math.min(screenWidth, Math.round(metrics.windowWidth())));
+        int windowHeight = Math.max(1, Math.min(screenHeight, Math.round(metrics.windowHeight())));
+        if (((screenWidth - windowWidth) & 1) != 0) {
+            windowWidth += windowWidth < screenWidth ? 1 : -1;
+        }
+        if (((screenHeight - windowHeight) & 1) != 0) {
+            windowHeight += windowHeight < screenHeight ? 1 : -1;
+        }
+        view.width(Dim.px(windowWidth)).height(Dim.px(windowHeight));
 
         // 不添加全屏暗化层：窗口外壳本身半透明，背后的世界应保持可读。
+        // 宽度/高度同奇偶后，StackLayout 居中得到的窗口左上角自然是整数像素。
         Panel root = Panel.box(new StackLayout(Align.CENTER, Align.CENTER))
                 .fill()
                 .add(view);
@@ -280,6 +294,11 @@ public final class PlayerScreen extends LuminaScreen {
             ui().layoutBounds(false);
         }
         syncImeFocus();
+        // 先完成布局再扫描天气容器：首帧容器的宽高可能还没有量出来，否则顶部积雪要等到
+        // 下一个 0.25 秒扫描周期，看起来像等打开动画结束后才加载。
+        ui().layoutIfNeeded();
+        // 天气系统在 UI 绘制前推进，保证这一帧画到的是最新通道与粒子状态。
+        WeatherManager.tick();
         super.render(graphics, mouseX, mouseY, partialTick);
 
         // 歌词摆放编辑器打开时，把真实歌词块绘制在它上层。
@@ -435,6 +454,8 @@ public final class PlayerScreen extends LuminaScreen {
         if (PlayerWindow.closeTopmostPopup()) {
             return;
         }
+        // 真正开始关闭主界面：之后隐藏的页面容器不应被当成“容器消失”把顶雪掉到底部。
+        WeatherManager.beginClosing();
         // 不要把弹窗留到下次打开窗口时。
         Toast.reset();
         PlayerWindow.resetSongMenu();
@@ -445,12 +466,16 @@ public final class PlayerScreen extends LuminaScreen {
         var content = ui().content();
         var window = content == null ? null : content.findById("window");
         if (closing || window == null) {
+            WeatherManager.shutdown();
             super.onClose();
             return;
         }
         closing = true;
         window.animate(Styles.OPACITY).to(0f).duration(0.16f).ease(Easing.IN_CUBIC)
-                .onFinish(() -> super.onClose()).play();
+                .onFinish(() -> {
+                    WeatherManager.shutdown();
+                    super.onClose();
+                }).play();
         window.animate(Styles.SCALE).to(0.97f).duration(0.16f).ease(Easing.IN_CUBIC).play();
     }
 }

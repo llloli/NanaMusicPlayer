@@ -1,4 +1,4 @@
-/* 奈の音乐播放器 Lumina 主界面。
+/* 音乐播放器 Lumina 主界面。
    结构：外层是带标题栏的大窗口卡片，下面是内嵌的白色内容卡片（顶部留出标题栏高度，
    左右/底部保留小边距）。左侧功能栏占满卡片高度；播放栏只横跨歌单列和歌曲列。
    不使用元素边框，用背景色区分层次。尺寸按当前 GUI 窗口（UiMetrics）调校，整体紧凑。 */
@@ -1571,6 +1571,21 @@
   top: 0px;
   width: 100%;
   height: 100%;
+}
+
+/* 天气场景/前景层的宿主：铺满主窗口，不参与布局，不接收鼠标事件。 */
+.weather-host {
+  position: absolute;
+  left: 0px;
+  top: 0px;
+  width: 100%;
+  height: 100%;
+  padding: 0px;
+  margin: 0px;
+  border-width: 0px;
+  /* 宿主只保留窗口矩形范围；圆角由 WeatherLayer 的 SDF 着色器遮罩完成，不再靠快照回填。 */
+  overflow: hidden;
+  background: transparent;
 }
 
 

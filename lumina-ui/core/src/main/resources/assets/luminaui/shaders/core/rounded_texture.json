@@ -16,6 +16,10 @@
         { "name": "ColorModulator", "type": "float", "count": 4, "values": [ 1.0, 1.0, 1.0, 1.0 ] },
         { "name": "HalfSize", "type": "float", "count": 2, "values": [ 0.0, 0.0 ] },
         { "name": "Radii", "type": "float", "count": 4, "values": [ 0.0, 0.0, 0.0, 0.0 ] },
-        { "name": "TexRect", "type": "float", "count": 4, "values": [ 0.0, 0.0, 1.0, 1.0 ] }
+        { "name": "TexRect", "type": "float", "count": 4, "values": [ 0.0, 0.0, 1.0, 1.0 ] },
+        { "name": "ClipEnabled", "type": "float", "count": 1, "values": [ 0.0 ] },
+        { "name": "ClipCenter", "type": "float", "count": 2, "values": [ 0.0, 0.0 ] },
+        { "name": "ClipHalfSize", "type": "float", "count": 2, "values": [ 0.0, 0.0 ] },
+        { "name": "ClipRadii", "type": "float", "count": 4, "values": [ 0.0, 0.0, 0.0, 0.0 ] }
     ]
 }

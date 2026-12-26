@@ -7,10 +7,17 @@ uniform vec4 ColorModulator;
 uniform sampler2D Sampler0;
 
 in vec2 localPos;
+in vec2 clipPos;
 in vec2 texUv;
 in vec4 vertexColor;
 
 out vec4 fragColor;
+
+// 画布坐标下的 SDF 圆角遮罩；ClipEnabled 为 0 时完全不参与计算。
+uniform float ClipEnabled;
+uniform vec2 ClipCenter;
+uniform vec2 ClipHalfSize;
+uniform vec4 ClipRadii;
 
 // 与 rounded_rect.fsh 相同的圆角矩形 SDF。
 float roundedBoxSdf(vec2 p, vec2 b, vec4 r) {
@@ -29,8 +36,14 @@ void main() {
         discard;
     }
     vec4 color = texture(Sampler0, texUv) * vertexColor * ColorModulator;
-    if (color.a * inside <= 0.002) {
+    float alpha = color.a * inside;
+    if (ClipEnabled > 0.5) {
+        float clipD = roundedBoxSdf(clipPos - ClipCenter, ClipHalfSize, ClipRadii);
+        float clipAA = max(fwidth(clipD), 1e-4);
+        alpha *= clamp(0.5 - clipD / clipAA, 0.0, 1.0);
+    }
+    if (alpha <= 0.002) {
         discard;
     }
-    fragColor = vec4(color.rgb, color.a * inside);
+    fragColor = vec4(color.rgb, alpha);
 }

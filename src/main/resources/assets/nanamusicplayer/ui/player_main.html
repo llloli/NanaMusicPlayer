@@ -2,6 +2,8 @@
 
 <column id="app" class="app">
   <column id="window" class="window">
+    <!-- 天气场景层宿主：位于自定义背景层之上、标题栏与主内容之下。 -->
+    <column id="weather-scene-host" class="weather-host"/>
 
         <row id="titlebar" class="titlebar">
       <column class="avatar-frame" id="avatar-button" on-click="open-profile">
@@ -47,7 +49,7 @@
           <row id="columns" class="lists-columns">
 
             <column id="playlists" class="playlists" if="mainPage">
-              <row id="playlists-tabs" class="playlists-tabs">
+              <row id="playlists-tabs" class="playlists-tabs weather-container weather-top weather-deposit">
                 <column id="tab-discover" class="playlists-tab" on-click="show-discover">
                   <centerfitlabel id="tab-discover-label" class="playlists-tab-label">发现</centerfitlabel>
                 </column>
@@ -132,7 +134,7 @@
                 <column id="search-album-host" class="playlist-list" if="searchTab==1"></column>
                 <column id="search-singer-host" class="playlist-list" if="searchTab==2"></column>
                 <!-- 浮空 tab 放在最后声明：后绘制，层级高于列表与高亮层，才能收到点击。 -->
-                <row id="search-tabs" class="search-tabs">
+                <row id="search-tabs" class="search-tabs weather-container weather-top weather-deposit">
                   <column id="search-tab-playlist" class="search-tab" on-click="search-tab:0">
                     <centerfitlabel id="search-tab-playlist-label" class="search-tab-label">歌单</centerfitlabel>
                   </column>
@@ -217,7 +219,7 @@
                 <column class="ctrl" id="btn-prev" on-click="prev-song">
                   <img src="luminaui:dynamic/nanamusicplayer/icons/prev.png" size="10"/>
                 </column>
-                <column class="ctrl ctrl-play" id="btn-play" on-click="toggle-play">
+                <column class="ctrl ctrl-play weather-container weather-top weather-deposit" id="btn-play" on-click="toggle-play">
                   <img src="luminaui:dynamic/nanamusicplayer/icons/play.png" size="12"/>
                 </column>
                 <column class="ctrl" id="btn-next" on-click="next-song">
@@ -251,13 +253,16 @@
             <slider id="volume-slider" class="volume-slider" vertical bind="volume" on-change="volume-changed" min="0" max="1" step="0.01"/>
           </column>
 
-          <column id="jump-playing" class="jump-playing" if="!queueOpen" on-click="jump-to-playing">
+          <column id="jump-playing" class="jump-playing weather-container weather-top weather-deposit" if="!queueOpen" on-click="jump-to-playing">
             <img src="luminaui:dynamic/nanamusicplayer/icons/point.png" size="10"/>
           </column>
         </column>
 
       </row>
     </column>
+
+    <!-- 天气前景层宿主：位于主内容之上、设置与弹窗之下。 -->
+    <column id="weather-overlay-host" class="weather-host"/>
 
     <column id="settings-backdrop" class="dialog-backdrop" if="settingsOpen" on-click="close-settings"/>
 
@@ -387,6 +392,15 @@
                 <label id="backgroundBlur-value" class="settings-row-value">0%</label>
                 <slider id="backgroundBlur-slider" class="settings-slider" wheel="false"
                         bind="backgroundBlur" min="0" max="1" step="0.01"/>
+              </row>
+            </column>
+            <label class="settings-group-title">天气特效</label>
+            <column class="settings-group settings-group-padded">
+              <row class="settings-row">
+                <label class="settings-row-label">启用天气特效</label>
+                <spacer/>
+                <checkbox id="weather-effects-enabled" kind="switch-dot" size="10"
+                          bind="weatherEffectsEnabled"/>
               </row>
             </column>
             <label class="settings-group-title">界面尺寸</label>

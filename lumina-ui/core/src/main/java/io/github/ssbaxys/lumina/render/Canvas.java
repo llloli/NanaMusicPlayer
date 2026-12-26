@@ -55,6 +55,25 @@ public interface Canvas {
     }
 
     /**
+     * 以 SDF 遮罩直接裁切后续绘制，不抓取、不回填帧快照。
+     *
+     * <p>圆角覆盖率在每个绘制着色器的片元阶段计算，适合天气、粒子这类半透明且层叠的内容；
+     * 不会把主帧或整张图层复制到纹理，也不会改变原始混合结果。当前后端覆盖填充/描边形状、
+     * 普通四边形/线段与圆角纹理；文本和物品不在此遮罩内，仍应使用 {@link #clipRoundRect}。</p>
+     *
+     * <p>矩形边界仍由调用方已有的矩形裁剪/宿主 scissor 约束。这个方法只负责圆角遮罩，
+     * 因此不调用 {@code clipRect}，避免把宿主窗口再次变成硬矩形裁剪。</p>
+     */
+    default void clipRoundRectShader(float x, float y, float w, float h, Radii radii) {
+        clipRoundRect(x, y, w, h, radii);
+    }
+
+    /** 后端是否支持 {@link #clipRoundRectShader} 的无快照 SDF 圆角遮罩。 */
+    default boolean supportsRoundClipShader() {
+        return false;
+    }
+
+    /**
      * Размыть то, что уже нарисовано под прямоугольником («матовое стекло», CSS {@code backdrop-filter: blur}).
      * {@code radius} — сила размытия в пикселях. Без поддержки бэкенда ({@link #supportsBackdropBlur()})
      * рисуется полупрозрачная матовая подложка ({@link #frostedFallback}).
