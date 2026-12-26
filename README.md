@@ -32,7 +32,7 @@ Minecraft 1.21.1 的 NeoForge 音乐播放器模组。它在游戏内直接连�
 | 项目 | 要求 |
 | --- | --- |
 | Minecraft | 1.21.1 |
-| NeoForge | 21.1.230+（开发使用 21.1.262） |
+| NeoForge | 21.1.230+ |
 | Java | 21 |
 | Caxton（可选） | 0.6.4 ~ 0.6.x，提供 MSDF 图集以提升歌词字体清晰度 |
 
@@ -122,10 +122,11 @@ Linux / macOS 使用：
 - MP3SPI / JLayer / Tritonus Share / jFLAC Codec：LGPL-2.1-or-later；Tritonus Share 部分文件为 BSD-2-Clause，jFLAC Codec 部分文件为 Apache-2.0
 - Caxton：可选集成，MIT，不随本模组打包
 
-本项目为非官方 QQ 音乐辅助工具，音乐内容版权归原作者所有。
+接口协议、签名、QRC 解密与响应解析逻辑参考了 [QQMusicApi](https://github.com/l-1124/QQMusicApi)（Luren / L-1124，参考版本 0.9.0，GPL-3.0-or-later，未随本模组打包）。QQ 音乐平台与音乐内容由腾讯音乐娱乐集团提供；本项目为非官方工具，音乐内容版权归原作者所有。
 
 ## 第三方组件与致谢
 
+- [QQMusicApi](https://github.com/l-1124/QQMusicApi)：QQ 音乐接口协议、签名、QRC 解密与响应解析的参考实现（Luren / L-1124，0.9.0，GPL-3.0-or-later）
 - [Lumina UI](https://github.com/ssbaxys/lumina-ui)：游戏内界面库（LGPL-3.0-only）
 - [soundlibs](https://github.com/pdudits/soundlibs)：MP3SPI、JLayer、Tritonus Share（LGPL-2.1-or-later）
 - [jFLAC](https://github.com/nguillaumin/jflac)：FLAC 解码（LGPL-2.1-or-later / Apache-2.0）
