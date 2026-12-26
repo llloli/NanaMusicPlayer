@@ -1,0 +1,159 @@
+plugins {
+    id 'java-library'
+    id 'maven-publish'
+    id 'net.neoforged.moddev' version '2.0.148'
+}
+
+version = project.mod_version
+group = project.mod_group_id
+
+base {
+    archivesName = project.mod_id
+}
+
+java {
+    toolchain.languageVersion = JavaLanguageVersion.of(21)
+}
+
+repositories {
+    mavenLocal()
+    maven {
+        name = 'AliyunPublic'
+        url = 'https://maven.aliyun.com/repository/public'
+    }
+    maven {
+        name = 'NeoForged'
+        url = 'https://maven.neoforged.net/releases'
+    }
+    maven {
+        name = 'FirstDark'
+        url = 'https://maven.firstdark.dev/snapshots'
+    }
+    maven {
+        name = 'Modrinth'
+        url = 'https://api.modrinth.com/maven'
+    }
+}
+
+neoForge {
+    version = project.neo_version
+
+    runs {
+        client {
+            client()
+            systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
+        }
+
+        server {
+            server()
+            programArgument '--nogui'
+            systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
+        }
+
+        data {
+            data()
+            programArguments.addAll(
+                    '--mod', project.mod_id,
+                    '--all',
+                    '--output', file('src/generated/resources/').getAbsolutePath(),
+                    '--existing', file('src/main/resources/').getAbsolutePath()
+            )
+        }
+    }
+
+    mods {
+        "${project.mod_id}" {
+            sourceSet(sourceSets.main)
+        }
+    }
+}
+
+sourceSets.main.resources { srcDir 'src/generated/resources' }
+
+// ---- UI 资源 ----
+// 可选开发流程：如果 run/nanamusicplayer/ui（或旧的
+// run/config/nanamusicplayer/ui）存在 UI 覆盖文件，打包前复制到资源目录。
+// 运行时只读取内置资源，因此仍需重新构建并重启。
+def externalUiDir = file('run/nanamusicplayer/ui').isDirectory()
+        ? file('run/nanamusicplayer/ui')
+        : file('run/config/nanamusicplayer/ui')
+
+tasks.register('syncUiResources', Copy) {
+    onlyIf { externalUiDir.isDirectory() }
+    from externalUiDir
+    include 'player_main.html', 'player_main.css', 'image_picker.html', 'image_picker.css'
+    into 'src/main/resources/assets/nanamusicplayer/ui'
+}
+
+processResources {
+    dependsOn 'syncUiResources'
+    // 发布包内保留本模组及第三方组件的许可文本。
+    from('LICENSE')
+    from('THIRD_PARTY_NOTICES.md')
+    from('LICENSES') {
+        into 'LICENSES'
+    }
+}
+
+dependencies {
+    // Lumina UI：本地构建的 lumina-ui 项目（见 lumina-ui/README.md）。
+    // compileOnly 在编译期使用本地 jar；发布 jar 通过 jarJar 内置，
+    // 开发运行则通过 runtimeOnly 暴露，确保同一份 mod 不被重复安装。
+    compileOnly files('libs/luminaui-neoforge-1.21.1-1.0.0.jar')
+    // 可选 Caxton 集成：本地开发优先使用 run/mods 中的 jar；
+    // 从源码仓库构建时改从 Modrinth Maven 获取，避免依赖本地运行目录。
+    def localCaxton = file('run/mods/caxton-0.6.4+1.21.1-NEOFORGE.jar')
+    if (localCaxton.isFile()) {
+        compileOnly files(localCaxton)
+    } else {
+        compileOnly 'maven.modrinth:caxton:0.6.4+1.21.1-NEOFORGE'
+    }
+    // 将库打进发布 jar（NeoForge jar-in-jar），玩家无需单独安装 luminaui。
+    jarJar files('libs/luminaui-neoforge-1.21.1-1.0.0.jar')
+    // 开发运行：把同一个 jar 暴露到运行时 classpath，使 runClient 无需复制到 run/mods。
+    runtimeOnly files('libs/luminaui-neoforge-1.21.1-1.0.0.jar')
+
+    // 通过 Java Sound SPI 解码 MP3（jlayer + tritonus-share）。
+    implementation "com.googlecode.soundlibs:mp3spi:1.9.5.4"
+
+    // 无损播放的 FLAC 解码。
+    implementation "org.jflac:jflac-codec:1.5.2"
+
+    // 把解码器也打进发布 jar：implementation 依赖只在开发
+    // classpath，不在 jar 内，正常安装会无法解码 MP3/FLAC。
+    jarJar "com.googlecode.soundlibs:mp3spi:1.9.5.4"
+    jarJar "com.googlecode.soundlibs:jlayer:1.0.1.4"
+    jarJar "com.googlecode.soundlibs:tritonus-share:0.3.7.4"
+    jarJar "org.jflac:jflac-codec:1.5.2"
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.release = 21
+}
+
+tasks.named('jar', Jar).configure {
+    manifest {
+        attributes([
+                'Specification-Title'    : project.mod_id,
+                'Specification-Vendor'   : project.mod_authors,
+                'Specification-Version'  : '1',
+                'Implementation-Title'   : project.name,
+                'Implementation-Version' : project.mod_version,
+                'Implementation-Vendor'  : project.mod_authors
+        ])
+    }
+}
+
+publishing {
+    publications {
+        register('mavenJava', MavenPublication) {
+            from components.java
+        }
+    }
+    repositories {
+        maven {
+            url = "file://${project.projectDir}/repo"
+        }
+    }
+}

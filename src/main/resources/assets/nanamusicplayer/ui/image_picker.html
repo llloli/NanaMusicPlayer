@@ -1,0 +1,22 @@
+<link rel="stylesheet" href="nanamusicplayer:ui/image_picker.css">
+
+<column id="picker-app" class="picker-app">
+  <column id="picker-body" class="picker-body">
+    <row class="picker-pathbar">
+      <button class="picker-btn-sm" sound="false" on-click="back">←</button>
+      <input id="picker-path" class="picker-path-input" bind="pathText" placeholder="输入文件夹路径"/>
+      <button class="picker-btn-sm" sound="false" on-click="go">转到</button>
+    </row>
+
+    <scroll id="picker-scroll" class="picker-scroll">
+      <column id="picker-grid-host" class="picker-grid-host"/>
+    </scroll>
+
+    <row class="picker-actions">
+      <label id="picker-status" class="picker-status">选择一张图片</label>
+      <spacer/>
+      <button class="picker-btn" sound="false" on-click="cancel">取消</button>
+      <button class="picker-btn picker-btn-primary" sound="false" on-click="confirm">确定</button>
+    </row>
+  </column>
+</column>

@@ -1,0 +1,41 @@
+modLoader = "javafml"
+loaderVersion = "[4,)"
+license = "GPL-3.0-only"
+issueTrackerURL = "https://example.com/issues"
+
+[[mods]]
+modId = "nanamusicplayer"
+version = "1.0.0"
+displayName = "Nana Music Player"
+authors = "Nana"
+logoFile = "logo.png"
+description = '''听到爱听的音乐 想起熟悉的你⌯˃ ᵕ ˂⌯ಣ'''
+
+[[dependencies.nanamusicplayer]]
+modId = "neoforge"
+type = "required"
+versionRange = "[21.1.230,21.2)"
+ordering = "NONE"
+side = "BOTH"
+
+[[dependencies.nanamusicplayer]]
+modId = "minecraft"
+type = "required"
+versionRange = "[1.21.1,1.22)"
+ordering = "NONE"
+side = "BOTH"
+
+[[dependencies.nanamusicplayer]]
+modId = "luminaui"
+type = "required"
+versionRange = "[1.0.0,)"
+ordering = "AFTER"
+side = "BOTH"
+
+# 可选：歌词渲染器可复用 Caxton 的 MSDF 图集，但未安装 Caxton 时必须仍可工作。
+[[dependencies.nanamusicplayer]]
+modId = "caxton"
+type = "optional"
+versionRange = "[0.6.4,0.7)"
+ordering = "AFTER"
+side = "CLIENT"

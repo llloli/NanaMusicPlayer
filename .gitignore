@@ -1,0 +1,42 @@
+# --- Gradle / build output ---
+.gradle/
+build/
+out/
+repo/
+
+# --- IDE ---
+.idea/
+*.iml
+*.ipr
+*.iws
+.project
+.classpath
+.settings/
+bin/
+*.launch
+
+# --- OS ---
+.DS_Store
+Thumbs.db
+
+# --- Local run data ---
+run/
+run-data/
+runs/
+logs/
+
+# --- Local-only materials / reference sources (not included in the source repo) ---
+/.backup/
+/下载好的图标/
+/字体/
+/META-INF/
+/tools/
+/API/
+/_sidebar_bg.py
+/DEVNOTES.md
+__pycache__/
+*.pyc
+*.log
+.vscode/
+*.tmp
+*.bak

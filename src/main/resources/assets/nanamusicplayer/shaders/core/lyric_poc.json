@@ -1,0 +1,23 @@
+{
+    "vertex": "nanamusicplayer:lyric_poc",
+    "fragment": "nanamusicplayer:lyric_poc",
+    "samplers": [
+        { "name": "Sampler0" }
+    ],
+    "uniforms": [
+        { "name": "ModelViewMat", "type": "matrix4x4", "count": 16, "values": [ 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0 ] },
+        { "name": "ProjMat", "type": "matrix4x4", "count": 16, "values": [ 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0 ] },
+        { "name": "UnitRange", "type": "float", "count": 1, "values": [ 4.0 ] },
+        { "name": "RasterMode", "type": "float", "count": 1, "values": [ 0.0 ] },
+        { "name": "GlowStrength", "type": "float", "count": 1, "values": [ 0.65 ] },
+        { "name": "GlowWidth", "type": "float", "count": 1, "values": [ 3.0 ] },
+        { "name": "GlowColor", "type": "float", "count": 4, "values": [ 0.3, 0.8, 1.0, 1.0 ] },
+        { "name": "GradientEnabled", "type": "float", "count": 1, "values": [ 0.0 ] },
+        { "name": "GradientStart", "type": "float", "count": 3, "values": [ 1.0, 1.0, 1.0 ] },
+        { "name": "GradientMid", "type": "float", "count": 3, "values": [ 0.8, 0.8, 0.8 ] },
+        { "name": "GradientEnd", "type": "float", "count": 3, "values": [ 0.7, 0.7, 0.7 ] },
+        { "name": "GradientBoundary", "type": "float", "count": 1, "values": [ 0.0 ] },
+        { "name": "GradientBand", "type": "float", "count": 1, "values": [ 1.0 ] },
+        { "name": "GradientBand2", "type": "float", "count": 1, "values": [ 1.0 ] }
+    ]
+}

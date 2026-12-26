@@ -1,0 +1,208 @@
+package com.nana.musicplayer.client;
+
+import com.nana.musicplayer.NanaMusicPlayer;
+import com.nana.musicplayer.client.ui.LayoutBoundsGate;
+import com.nana.musicplayer.client.ui.PlayerScreen;
+import com.nana.musicplayer.client.ui.PlayerWindow;
+import com.mojang.brigadier.CommandDispatcher;
+import io.github.ssbaxys.lumina.widget.TextField;
+import net.minecraft.client.Minecraft;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.Commands;
+import net.minecraft.network.chat.Component;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.client.event.RegisterClientCommandsEvent;
+import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
+import net.neoforged.neoforge.client.event.RenderGuiEvent;
+import net.neoforged.neoforge.client.event.ScreenEvent;
+import org.lwjgl.glfw.GLFW;
+
+/**
+ * 客户端事件钩子：按键注册、Lumina 播放器窗口开关、按键捕获、
+ * 客户端指令、HUD 渲染以及离开世界时的清理。
+ */
+public final class ClientEvents {
+
+    private ClientEvents() {
+    }
+
+    @EventBusSubscriber(modid = NanaMusicPlayer.MODID, value = Dist.CLIENT)
+    public static final class ModBus {
+        private ModBus() {
+        }
+
+        @SubscribeEvent
+        public static void onClientSetup(net.neoforged.fml.event.lifecycle.FMLClientSetupEvent event) {
+            DebugLog.init();
+            com.nana.musicplayer.music.HttpMusicSource.setOnAuthExpired(() ->
+                    net.minecraft.client.Minecraft.getInstance().execute(() -> {
+                        com.nana.musicplayer.client.ui.PlayerWindow.logoutBecauseExpired();
+                    }));
+            com.nana.musicplayer.network.Network.setClientHooks(
+                    com.nana.musicplayer.client.ui.MusicRoomPanel.hooks());
+            // 屏幕右上角的 Lumina HUD Toast 使用浅色主题，与播放器界面保持一致。
+            event.enqueueWork(() -> io.github.ssbaxys.lumina.hud.Hud.get()
+                    .setTheme(io.github.ssbaxys.lumina.style.Theme.light()));
+            // 播放失败消息在客户端启动后就绑定，不依赖玩家窗口是否打开。
+            event.enqueueWork(PlayerWindow::bindFailureNotifications);
+        }
+
+        @SubscribeEvent
+        public static void onRegisterKeyMappings(RegisterKeyMappingsEvent event) {
+            event.register(KeyBindings.OPEN_LUMINA);
+        }
+    }
+
+    @EventBusSubscriber(modid = NanaMusicPlayer.MODID, value = Dist.CLIENT)
+    public static final class GameBus {
+        /** 每个服务器连接只登记一次「已装模组」；离开世界时重置。 */
+        private static boolean presenceSent;
+
+        private GameBus() {
+        }
+
+        @SubscribeEvent
+        public static void onClientTick(ClientTickEvent.Post event) {
+            var minecraft = Minecraft.getInstance();
+            while (KeyBindings.OPEN_LUMINA.consumeClick()) {
+                if (minecraft.screen == null) {
+                    minecraft.setScreen(new PlayerScreen());
+                }
+            }
+            // 加入服务器后的第一帧登记「已装模组」；即使从不打开播放器，服务端也能在分享列表里看到。
+            if (minecraft.player != null && !presenceSent) {
+                presenceSent = true;
+                com.nana.musicplayer.client.ui.MusicRoomPanel.reportPresence();
+            }
+            // 正在播放队列接近末尾时，按需继续拉取远程歌单 / 歌手列表的下一页。
+            if (minecraft.player != null) {
+                com.nana.musicplayer.music.MusicLibrary.get().controller()
+                        .maybePrefetchQueue();
+            }
+        }
+
+        /** 打开快捷键也可以关闭 Lumina 窗口（弹窗打开时仍由 Esc 处理）。 */
+        @SubscribeEvent
+        public static void onScreenKeyPressed(ScreenEvent.KeyPressed.Pre event) {
+            if (!(event.getScreen() instanceof PlayerScreen screen)) {
+                return;
+            }
+            // 输入框正在输入时，字母键属于文本输入，不能触发打开/关闭界面等全局快捷键。
+            boolean typing = screen.ui().focused() instanceof TextField;
+            if (!KeyBindings.capturing
+                    && !typing
+                    && KeyBindings.OPEN_LUMINA.matches(event.getKeyCode(), event.getScanCode())) {
+                event.setCanceled(true);
+                if (!PlayerWindow.hasPopupOpen()) {
+                    screen.onClose();
+                }
+                while (KeyBindings.OPEN_LUMINA.consumeClick()) {
+                }
+                return;
+            }
+            // 总开关关闭时 U 不再触发 Lumina 的布局边界显示；输入框聚焦时仍正常输入字母 U。
+            if (!LayoutBoundsGate.enabled()
+                    && event.getKeyCode() == GLFW.GLFW_KEY_U
+                    && !KeyBindings.capturing
+                    && !typing) {
+                event.setCanceled(true);
+            }
+        }
+
+        /** 客户端指令：总开关开启后 U 才能切换布局边界显示。 */
+        @SubscribeEvent
+        public static void onRegisterClientCommands(RegisterClientCommandsEvent event) {
+            registerLayoutCommand(event.getDispatcher(), "nanamusicplayer");
+            registerLayoutCommand(event.getDispatcher(), "nmp");
+        }
+
+        private static void registerLayoutCommand(CommandDispatcher<CommandSourceStack> dispatcher,
+                                                  String root) {
+            dispatcher.register(Commands.literal(root)
+                    .then(Commands.literal("layout")
+                            .then(Commands.literal("on").executes(context -> {
+                                LayoutBoundsGate.setEnabled(true);
+                                context.getSource().sendSuccess(() -> Component.literal(
+                                        "布局显示总开关已开启；按 U 切换布局边界显示"), false);
+                                return 1;
+                            }))
+                            .then(Commands.literal("off").executes(context -> {
+                                LayoutBoundsGate.setEnabled(false);
+                                context.getSource().sendSuccess(() -> Component.literal(
+                                        "布局显示总开关已关闭；按 U 不再切换"), false);
+                                return 1;
+                            }))
+                            .executes(context -> {
+                                boolean on = LayoutBoundsGate.enabled();
+                                context.getSource().sendSuccess(() -> Component.literal(
+                                        "布局显示总开关当前：" + (on ? "开启" : "关闭")), false);
+                                return on ? 1 : 0;
+                            })));
+        }
+
+        /** 每帧执行：缓存维护、歌词 HUD 渲染以及按键捕获的兜底轮询。 */
+        @SubscribeEvent
+        public static void onRenderGui(RenderGuiEvent.Post event) {
+            com.nana.musicplayer.music.CacheManager.tick();
+            com.nana.musicplayer.client.lyric.LyricHud.render(event.getGuiGraphics());
+            if (KeyBindings.capturing) {
+                var window = Minecraft.getInstance().getWindow();
+                for (int key = 32; key < 349; key++) {
+                    if (key == GLFW.GLFW_KEY_ESCAPE) {
+                        continue;   // 由 ScreenEvent.KeyPressed.Pre 处理
+                    }
+                    if (com.mojang.blaze3d.platform.InputConstants
+                            .isKeyDown(window.getWindow(), key)) {
+                        if (KeyBindings.isCurrentKey(key)) {
+                            // 与上次相同的按键：视为取消，保留原绑定。
+                            KeyBindings.capturing = false;
+                        } else {
+                            KeyBindings.applyCapturedKey(
+                                    com.mojang.blaze3d.platform.InputConstants.getKey(key, 0));
+                        }
+                        PlayerWindow.onKeyCaptured();
+                        break;
+                    }
+                }
+            }
+        }
+
+        /** 按键重绑等待期间，所有按键事件都会被截获；按 Esc 或当前绑定键取消，其他键应用为新绑定。 */
+        @SubscribeEvent
+        public static void onKeyPressed(ScreenEvent.KeyPressed.Pre event) {
+            if (!(event.getScreen() instanceof PlayerScreen) || !KeyBindings.capturing) {
+                return;
+            }
+            int key = event.getKeyCode();
+            if (key == GLFW.GLFW_KEY_ESCAPE || KeyBindings.isCurrentKey(key)) {
+                KeyBindings.capturing = false;
+            } else {
+                KeyBindings.applyCapturedKey(com.mojang.blaze3d.platform.InputConstants
+                        .getKey(key, event.getScanCode()));
+            }
+            PlayerWindow.onKeyCaptured();
+            event.setCanceled(true);
+        }
+
+        /**
+         * 离开世界时停止播放并丢弃临时内存状态
+         * （会话缓存、房间状态、界面记忆等）。磁盘缓存会保留。
+         */
+        @SubscribeEvent
+        public static void onLoggingOut(ClientPlayerNetworkEvent.LoggingOut event) {
+            presenceSent = false;
+            com.nana.musicplayer.music.MusicLibrary library =
+                    com.nana.musicplayer.music.MusicLibrary.get();
+            library.cancelPendingPlayback();
+            library.player().stop();
+            library.clearCaches();
+            com.nana.musicplayer.client.ui.MusicRoomPanel.onDisconnect();
+            com.nana.musicplayer.client.ui.UiMemory.clear();
+            PlayerWindow.resetListTabMemory();
+        }
+    }
+}

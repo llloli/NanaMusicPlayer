@@ -1,0 +1,2096 @@
+/* 奈の音乐播放器 Lumina 主界面。
+   结构：外层是带标题栏的大窗口卡片，下面是内嵌的白色内容卡片（顶部留出标题栏高度，
+   左右/底部保留小边距）。左侧功能栏占满卡片高度；播放栏只横跨歌单列和歌曲列。
+   不使用元素边框，用背景色区分层次。尺寸按当前 GUI 窗口（UiMetrics）调校，整体紧凑。 */
+
+:root {
+  --nana-window: #e7edf5;
+  --nana-card: #1a1a1a;
+  --nana-soft: #eef1f5;
+  --nana-text: #000000;
+  --nana-muted: #808080;
+  --nana-brand: #9f9f9f;
+  --nana-hover: rgba(0, 0, 0, 0.05);
+  --nana-tab-active-scale: 1.05;
+  --nana-background-alpha:rgba(255, 255, 255, 0.75);
+  --nana-player: #ffffff;
+}
+
+.app {
+  width: 100%;
+  height: 100%;
+}
+
+/* ---- 大窗口卡片和标题栏 ---- */
+
+@keyframes window-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translate(0px, 8px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translate(0px, 0px);
+  }
+}
+
+.window {
+  width: 100%;
+  height: 100%;
+  padding: 0px;
+  background: rgba(255, 255, 255, 0.6);
+  backdrop-filter: blur(4px);
+  border-width: 0px;
+  box-shadow: 0 0px 5px rgba(0, 0, 0, 0.14);
+  border-radius: 5px;
+  /*overflow: hidden;*/
+  animation: window-in .22s out-cubic;
+}
+
+.titlebar {
+  height: 20px;
+  padding: 2px 5px 0px 5px;
+  gap: 5px;
+  align-items: center;
+}
+
+.app-title {
+  color: var(--nana-text);
+  font-size: 0.85;
+}
+
+.avatar {
+  margin: 0px 1px 0px 0px;
+}
+
+.titlebar-close {
+  width: 14px;
+  height: 14px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 7px;
+  transition: background .2s, transform .25s out-back;
+}
+
+.titlebar-close:hover {
+  background: var(--nana-hover);
+  transform: scale(1.07);
+}
+
+/* ---- 白色内容卡片（尽量占满窗口内部） ---- */
+
+.card {
+  flex-grow: 1;
+  margin: 1.5px;
+  background: var(--nana-background-alpha);
+  border-radius: 5px;
+  overflow: hidden;
+}
+
+.workspace {
+  width: 100%;
+  height: 105%;
+  align-items: stretch;
+}
+
+/* ---- 左侧图标功能栏（占满高度） ---- */
+
+.rail {
+  width: 20px;
+  height: 100%;
+  padding: 4px 0px 4px 0px;
+  gap: 4px;
+  align-items: center;
+}
+
+.rail-icon {
+  width: 15px;
+  height: 15px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  transition: background .18s ease, transform .18s ease;
+}
+
+.rail-icon:hover {
+  background: var(--nana-hover);
+}
+
+/* ---- 歌单列和歌曲列 ---- */
+
+.main-content {
+  flex-grow: 1;
+  height: 100%;
+
+}
+
+.lists-columns {
+  width: 100%;
+  flex-grow: 1;
+  align-items: stretch;
+}
+
+.playlists {
+  width: 35%;
+  height: 100%;
+  padding: 4px 3px 3px 0px;
+  gap: 2px;
+  background: transparent;
+}
+
+.playlists-title {
+  color: var(--nana-text);
+  font-size: 1;
+  margin: 1px 0px 2px 6px;
+}
+
+.playlists-tabs {
+  width: 49px;
+  height: 14px;
+  gap: 5px;
+  align-items: center;
+  margin: 1px 0px 2px 12px;
+  padding: 1px 0px 1px 5px;
+  border-radius: 6px;
+  border-width: 0px;
+  background: rgba(255, 255, 255, 0.3);
+  glass-rim: 0.8px;
+  backdrop-filter: blur(2px);
+  box-shadow: 0px 0px 5px rgba(0, 0, 0, 0.05);
+}
+
+/* 页签自身固定尺寸，激活高亮和文字位置不会随字体宽度膨胀。 */
+.playlists-tab {
+  width: 17px;
+  height: 12px;
+  flex-shrink: 0;
+  padding: 1px 1px;
+  align-items: center;
+  justify-content: center;
+}
+
+.playlists-tab-label {
+  width: 100%;
+  height: 100%;
+  color: var(--nana-muted);
+  font-size: 1;
+  transition: color .40s, font-size .30s;
+}
+
+.playlists-tab:hover .playlists-tab-label {
+  color: var(--nana-text);
+}
+
+/* 列表页签激活状态：文字更深、略微放大，在此调整。 */
+.playlists-tab-label.active {
+  color: var(--nana-text);
+  font-size: 1;
+}
+
+.playlist-list {
+  width: 100%;
+  flex-grow: 1;
+  gap: 1px;
+  background: transparent;
+}
+
+.playlist-item {
+  width: 100%;
+  height: 28px;
+  padding: 2px;
+  gap: 5px;
+  align-items: center;
+  border-radius: 5px;
+  transition: background .12s, transform .12s;
+}
+
+.playlist-item:hover {
+  background: var(--nana-hover);
+  transform: scale(1.02);
+}
+
+
+.playlist-cover {
+  width: 24px;
+  height: 24px;
+  border-radius: 5px;
+  overflow: hidden;
+}
+
+.song-cover {
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+  overflow: hidden;
+}
+
+.cover-a {
+  background: linear-gradient(to bottom right, #b9d3e8, #5f93c0);
+}
+
+.cover-b {
+  background: linear-gradient(to bottom right, #cfd8e3, #8ba1ba);
+}
+
+.cover-c {
+  background: linear-gradient(to bottom right, #f0d6c8, #d39a83);
+}
+
+.cover-d {
+  background: linear-gradient(to bottom right, #d9c8ee, #a184cc);
+}
+
+.cover-e {
+  background: linear-gradient(to bottom right, #f3e2b8, #d3ab52);
+}
+
+.playlist-item-text {
+  gap: 2px;
+}
+
+.playlist-item-name {
+  color: var(--nana-text);
+  font-size: 0.75;
+}
+
+.muted {
+  color: var(--nana-text);
+  font-size: 0.75;
+}
+
+.songs {
+  flex-grow: 1;
+  height: 100%;
+  padding: 5px 0px 0px 5px;
+  gap: 0px;
+  overflow: hidden;
+  background: transparent;
+}
+
+.songs-head {
+  width: 100%;
+  gap: 2px;
+}
+
+.songs-title {
+  color: var(--nana-text);
+  font-size: 1;
+}
+
+#songs-title-label {
+  padding: 0px 0px 0px 12px;
+}
+
+#song-subtitle {
+  padding: 0px 0px 0px 6px;
+}
+
+.song-list {
+  width: 100%;
+  flex-grow: 1;
+  gap: 1px;
+  background: transparent;
+}
+
+.song-row {
+  width: 100%;
+  height: 24px;
+  padding: 3px;
+  gap: 4px;
+  align-items: center;
+  border-radius: 5px;
+  transition: background .12s, transform .12s;
+}
+
+.song-row:hover {
+  background: var(--nana-hover);
+  transform: scale(1.02);
+}
+
+.song-main {
+  flex-grow: 1;
+  gap: 2px;
+}
+
+.song-name {
+  color: var(--nana-text);
+  font-size: 0.75;
+}
+
+.song-time {
+  width: 10%;
+  color: var(--nana-muted);
+  font-size: 0.75;
+}
+
+/* ---- 底部播放栏（只位于歌单列和歌曲列下方） ---- */
+
+.player {
+  width: 100%;
+  height: 35px;
+  background: transparent;
+  padding: 0px 8px;
+  gap: 8px;
+  align-items: center;
+  border-radius: 0px 0px 5px 0px;
+}
+
+.player-left {
+  width: 30%;
+  height: 100%;
+  gap: 6px;
+  align-items: center;
+}
+
+.player-cover {
+  flex-shrink: 0;
+  width: 30px;
+  height: 30px;
+  border-radius: 6px;
+  overflow: hidden;
+  background: #dfe5ec;
+  box-shadow: 0 0px 3px rgba(0, 0, 0, 0.24);
+}
+
+.player-meta {
+  gap: 2px;
+}
+
+.now-playing {
+  color: var(--nana-text);
+}
+
+.player-center {
+  flex-grow: 1;
+  gap: 0px;
+  justify-content: center;
+}
+
+.controls {
+  gap: 6px;
+  align-items: center;
+  justify-content: center;
+}
+
+.ctrl {
+  width: 16px;
+  height: 16px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  transition: background .18s ease, transform .18s ease;
+}
+
+.ctrl:hover {
+  background: var(--nana-hover);
+  transform: scale(1.1);
+}
+
+.ctrl-play {
+  width: 20px;
+  height: 20px;
+  border-radius: 10px;
+  border-width: 0px;
+  background: rgba(255, 255, 255, 0.1);
+  glass-rim: 0.8px;
+  backdrop-filter: blur(1px);
+  box-shadow: 0px 0px 5px rgba(0, 0, 0, 0.1);
+  transition: background .15s ease, transform .15s ease;
+}
+
+.progress-row {
+  width: 100%;
+  gap: 4px;
+  align-items: center;
+  justify-content: center;
+}
+
+.play-time {
+  color: #434343;
+  font-size: 0.8;
+}
+
+.now-playing {
+  color: var(--nana-text);
+  font-size: 0.8;
+}
+
+.progress {
+  width: 30%;
+  height: 4px;
+  background: #dfe5ec;
+  border-radius: 5px;
+}
+
+.progress-fill {
+  width: 22%;
+  height: 4px;
+  background: var(--nana-brand);
+  border-radius: 5px;
+}
+
+.player-right {
+  /* 固定占位：队列按钮 15 + 间距 3 + 音质按钮 36 + 间距 3 + 歌词按钮 15 = 72。
+     音质按钮宽度固定后，文案变化不会再推动队列按钮或播放栏其他容器。 */
+  width: 72px;
+  gap: 3px;
+  justify-content: flex-end;
+  align-items: center;
+}
+
+.accent {
+  color: var(--nana-brand);
+}
+
+
+/* 可拖动的播放进度：占位与旧的静态播放条一致。 */
+.progress-slider {
+  width: 38%;
+}
+
+
+/* 音量面板（由喇叭按钮打开）：可在此自由调整。 */
+/* 音量面板背后的透明点击拦截层。 */
+.volume-backdrop {
+  position: absolute;
+  left: 0px;
+  top: 0px;
+  width: 100%;
+  height: 100%;
+  background: transparent;
+}
+
+.volume-popup {
+  position: absolute;
+  right: 85px;
+  bottom: 36px;
+  width: 20px;
+  height: 64px;
+  padding: 7px;
+  gap: 4px;
+  align-items: center;
+  justify-content: center;
+  background: #ffffff;
+  border-radius: 5px;
+  box-shadow: 0 0px 5px rgba(0, 0, 0, 0.14);
+}
+
+.volume-value {
+  color: var(--nana-text);
+  font-size: 0.8;
+}
+
+.volume-slider {
+  width: 14px;
+  height: 96px;
+}
+
+/* 固定宽度，避免时间文本变长时滑块跳动。 */
+.play-time {
+  width: 12px;
+}
+
+
+/* 当前播放行：左侧细强调条、柔和底色、彩色标题。 */
+.row-mark {
+  width: 2px;
+  height: 14px;
+  border-radius: 1px;
+  background: transparent;
+}
+
+.song-row.playing {
+  background: rgba(159, 159, 159, 0.3);
+}
+
+.song-row.playing .row-mark {
+  background: var(--nana-brand);
+}
+
+
+
+/* 从标题栏头像打开的个人资料卡。 */
+
+.profile-backdrop {
+  position: absolute;
+  left: 0px;
+  top: 0px;
+  width: 100%;
+  height: 100%;
+  background: transparent;
+}
+
+.profile-card {
+  position: absolute;
+  left: 30px;
+  top: 10px;
+  width: 100px;
+  /*height: 40px;*/
+  padding: 5px 5px 5px 5px;
+  gap: 5px;
+  align-items: start;
+  background: #ffffff;
+  border-radius: 5px;
+  box-shadow: 0 0px 5px rgba(0, 0, 0, 0.14);
+}
+
+.profile-avatar {
+  width: 26px;
+  height: 26px;
+  border-radius: 13px;
+  overflow: hidden;
+  align-items: center;
+  justify-content: center;
+}
+
+.profile-info {
+  gap: 1px;
+  padding: 2px 8px 8px 0px;   /* 上 6px，下 8px */
+  align-items: start;
+}
+
+.profile-nick {
+  color: var(--nana-text);
+  font-size: 0.9;
+}
+
+.profile-qq {
+  color: var(--nana-muted);
+  font-size: 0.7;
+}
+
+
+/* 标题栏头像圆框（裁剪图片）。 */
+.avatar-frame {
+  width: 16px;
+  height: 16px;
+  border-radius: 8px;
+  overflow: hidden;
+  align-items: center;
+  justify-content: center;
+  transition: transform .15s;
+}
+
+.avatar-frame:hover {
+  transform: scale(1.15);
+}
+
+
+/* 个人资料卡中的登录项。 */
+.profile-head {
+  width: 100%;
+  gap: 8px;
+  align-items: center;
+}
+
+.profile-actions {
+  width: 100%;
+  gap: 4px;
+}
+
+.profile-btn {
+  flex-grow: 1;
+  height: 16px;
+  padding: 0px 6px;
+  border-radius: 5px;
+  border-width: 0px;
+  background: #f2f4f7;
+  color: var(--nana-text);
+  font-size: 0.8;
+}
+
+.profile-btn:hover {
+  background: #e6e9ee;
+}
+
+.qr-panel {
+  width: 100%;
+  gap: 4px;
+  align-items: center;
+}
+
+.qr-image {
+  width: 100%;
+  height: 90px;
+  border-radius: 0px;
+  /*background: #f2f4f7;*/
+  align-items: center;
+  justify-content: center;
+  /*overflow: hidden;*/
+}
+
+.profile-status {
+  color: var(--nana-muted);
+  font-size: 0.75;
+}
+
+.cookie-panel {
+  width: 100%;
+  gap: 4px;
+}
+
+.profile-input {
+  width: 100%;
+  height: 16px;
+  border-radius: 5px;
+  background: #f7f8fa;
+  padding: 0px 5px;
+}
+
+
+/* 选中的歌单使用与当前播放行相同的处理。 */
+.playlist-item.selected {
+  background: rgba(159, 159, 159, 0.3);
+}
+
+.playlist-item.selected .row-mark {
+  background: var(--nana-brand);
+}
+
+
+/* 透明无边框文字按钮（音质 / 歌词切换）。 */
+.ghost-btn {
+  width: 15px;
+  height: 15px;
+  padding: 0px;
+  background: transparent;
+  border-width: 0px;
+  border-radius: 5px;
+  box-shadow: none;
+  color: rgba(159, 159, 159, 1);
+  font-size: 1;
+}
+
+.ghost-btn:hover {
+  background: var(--nana-hover);
+}
+
+/* 播放队列图标按钮：与音质/歌词按钮同高，图标在 ghost-btn 的 15px 框内居中。 */
+.queue-btn {
+  width: 15px;
+  height: 15px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 5px;
+  transition: background .18s ease, transform .18s ease;
+}
+
+.queue-btn:hover {
+  background: var(--nana-hover);
+}
+
+
+/* 音质按钮：RQ / HQ / SQ 图标。宽度固定，图标切换时按钮本身和左侧队列按钮都不会移动。 */
+#btn-quality {
+  width: 15px;
+  height: 15px;
+  /*padding: 2px 2px;*/
+}
+
+
+/* ---- “正在播放”队列页：覆盖在播放栏上方、靠右，打开/关闭时水平滑入滑出 ---- */
+
+/* 透明点击 catcher：标题栏和左侧功能栏上的点击也关闭队列页 / 消息页。 */
+.queue-catcher, .message-catcher {
+  position: absolute;
+  left: 0px;
+  top: 0px;
+  width: 100%;
+  height: 100%;
+  background: transparent;
+}
+
+.queue-backdrop, .message-backdrop {
+  position: absolute;
+  left: 0px;
+  top: 0px;
+  width: 100%;
+  height: 100%;
+  background: transparent;
+}
+
+/* 滑动层的右边缘贴着主界面右边缘，overflow: hidden 让面板滑出时不会越界；
+   padding 给面板 5px box-shadow 留出空间，否则阴影会被滑入层裁掉。 */
+.queue-layer {
+  position: absolute;
+  right: 0px;
+  top: 0px;
+  width: 40%;
+  height: 100%;
+  padding: 6px;
+  overflow: hidden;
+}
+
+.queue-panel {
+  width: 100%;
+  height: 100%;
+  padding: 0px 0px 5px 0px;
+  gap: 0px;
+  background: rgba(255, 255, 255, 1);
+  border-radius: 6px;
+  box-shadow: 0 0px 5px rgba(0, 0, 0, 0.1);
+}
+
+.queue-header {
+  height: 22px;
+  align-items: center;
+  justify-content: center;
+}
+
+/* 标题和歌曲数量共用一组，整体在标题栏里水平居中。 */
+.queue-heading {
+  gap: 0px;
+  align-items: center;
+}
+
+.queue-title {
+  color: var(--nana-text);
+  font-size: 1;
+}
+
+.queue-count {
+  color: var(--nana-muted);
+  font-size: 0.7;
+}
+
+.queue-back {
+  position: absolute;
+  left: 5px;
+  top: 4px;
+  width: 15px;
+  height: 15px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 5px;
+  transition: background .18s ease;
+}
+
+.queue-back:hover {
+  background: var(--nana-hover);
+}
+
+.queue-list {
+  width: 100%;
+  flex-grow: 1;
+}
+
+
+/* ---- “通知”消息页：锚定在内容区左侧（紧贴 rail 右侧），从 rail 往右滑入 ---- */
+.message-layer {
+  position: absolute;
+  left: 0px;
+  top: 0px;
+  width: 35%;
+  height: 100%;
+  /* 同队列页：给 message-panel 的 box-shadow 留出显示空间。 */
+  padding: 6px;
+  overflow: hidden;
+}
+
+.message-panel {
+  width: 100%;
+  height: 100%;
+  padding: 0px 0px 5px 0px;
+  gap: 0px;
+  background: rgba(255, 255, 255, 1);
+  border-radius: 6px;
+  box-shadow: 0 0px 5px rgba(0, 0, 0, 0.1);
+}
+
+.message-header {
+  height: 22px;
+  align-items: center;
+  justify-content: center;
+}
+
+.message-heading {
+  gap: 0px;
+  align-items: center;
+}
+
+.message-title {
+  color: var(--nana-text);
+  font-size: 1;
+}
+
+.message-count {
+  color: var(--nana-muted);
+  font-size: 0.7;
+}
+
+.message-clear {
+  position: absolute;
+  right: 5px;
+  top: 4px;
+  width: 15px;
+  height: 15px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 5px;
+  transition: background .18s ease;
+}
+
+.message-clear:hover {
+  background: var(--nana-hover);
+}
+
+.message-list {
+  width: 100%;
+  flex-grow: 1;
+}
+
+/* 左下角汉堡菜单。 */
+.menu-backdrop {
+  position: absolute;
+  left: 0px;
+  top: 0px;
+  width: 100%;
+  height: 100%;
+  background: transparent;
+}
+
+.hamburger-menu {
+  position: absolute;
+  left: 30px;
+  bottom: 8px;
+  width: 64px;
+  padding: 2px;
+  gap: 0px;
+  background: #ffffff;
+  border-radius: 5px;
+  box-shadow: 0 0px 5px rgba(0, 0, 0, 0.12);
+}
+
+.menu-item {
+  width: 100%;
+  height: 12px;
+  padding: 0px 6px 0px 3px;
+  gap: 2px;
+  align-items: center;
+  border-radius: 5px;
+  background: transparent;
+  transition: background .18s ease;
+}
+
+.menu-item:hover {
+  background: var(--nana-hover);
+}
+
+.menu-item-text {
+  color: var(--nana-text);
+  font-size: 0.7;
+}
+
+.menu-item-danger .menu-item-text {
+  color: #e04b4b;
+}
+
+
+/* 确认对话框（退出登录）。 */
+.dialog-backdrop {
+  position: absolute;
+  left: 0px;
+  top: 0px;
+  width: 100%;
+  height: 100%;
+  background: transparent;
+}
+
+.dialog {
+  position: absolute;
+  left: 130px;
+  top: 85px;
+  width: 140px;
+  padding: 10px 10px 10px 10px;
+  gap: 4px;
+  background: #ffffff;
+  border-radius: 5px;
+  box-shadow: 0 0px 5px rgba(0, 0, 0, 0.14);
+}
+
+.dialog-title {
+  color: var(--nana-text);
+  font-size: 1.1;
+}
+
+.dialog-text {
+  color: var(--nana-muted);
+  font-size: 0.85;
+}
+
+.dialog-actions {
+  width: 100%;
+  gap: 10px;
+  /*justify-content: end;*/
+  padding-top: 4px;
+}
+
+.dialog-btn {
+  width: 0px;
+  flex-grow: 1;
+  height: 18px;
+  padding: 0px 10px;
+  border-width: 0px;
+  border-radius: 5px;
+  background: #f2f4f7;
+  color: var(--nana-text);
+  font-size: 0.85;
+  box-shadow: none;
+  transition: background .18s ease;
+}
+
+.dialog-btn:hover {
+  background: #e6e9ee;
+}
+
+.dialog-btn-danger {
+  background: #e04b4b;
+  color: #ffffff;
+}
+
+.dialog-btn-danger:hover {
+  background: #d13c3c;
+}
+
+
+/* 关于卡片。 */
+.about-card {
+  position: absolute;
+  width: 250px;
+  padding: 14px;
+  gap: 7px;
+  background: #ffffff;
+  border-radius: 6px;
+  box-shadow: 0 0px 8px rgba(0, 0, 0, 0.16);
+  align-items: stretch;
+}
+
+.about-head {
+  width: 100%;
+  gap: 9px;
+  align-items: center;
+}
+
+.about-heading {
+  gap: 1px;
+  align-items: start;
+}
+
+.about-title {
+  color: var(--nana-text);
+  font-size: 1.15;
+}
+
+.about-subtitle {
+  color: var(--nana-muted);
+  font-size: 0.68;
+}
+
+.about-description {
+  width: 100%;
+  gap: 1px;
+  align-items: start;
+}
+
+.about-description-line {
+  color: var(--nana-text);
+  font-size: 0.78;
+}
+
+.about-divider {
+  width: 100%;
+  height: 1px;
+  background: rgba(0, 0, 0, 0.08);
+}
+
+.about-features {
+  color: #6f6f6f;
+  font-size: 0.7;
+}
+
+.about-meta {
+  width: 100%;
+  gap: 2px;
+}
+
+.about-meta-row {
+  width: 100%;
+  height: 12px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.about-meta-key {
+  color: var(--nana-muted);
+  font-size: 0.72;
+}
+
+.about-meta-value {
+  color: var(--nana-text);
+  font-size: 0.72;
+}
+
+.about-note {
+  color: var(--nana-muted);
+  font-size: 0.64;
+}
+
+
+
+/* 个人资料卡中 QQ 号下方的 VIP 徽章。 */
+/* 用 row 包住：label 的宽度走主轴，不会被父级 align-items 的 stretch 拉满整行。 */
+.profile-vip-row {
+  gap: 0px;
+}
+
+.profile-vip {
+  /* 宽度随文字（row 主轴），背景只包住文字。 */
+  overflow: hidden;
+  color: #51d267;
+  font-size: 0.7;
+  padding: 0px 4px;
+  border-radius: 5px;
+  background: rgba(81, 210, 103, 0.14);
+}
+
+
+/* 小型临时提示（播放被拦截 / 需要 VIP）。 */
+.toast {
+  position: absolute;
+  padding: 4px 5px;
+  border-radius: 6px;
+  border-width: 0px;
+  background: rgba(255,255,255,0.3);
+  /* 玻璃边缘：法线受光 + 从模糊背景取样的折射高光。 */
+  glass-rim: 0.8px;
+  backdrop-filter: blur(2px);
+  font-size: 0.8;
+  box-shadow: 0 0px 5px rgba(0, 0, 0, 0.1);
+}
+
+
+/* 内嵌搜索页（替代旧的弹窗卡片）。 */
+.search-page {
+  width: 100%;
+  flex-grow: 1;
+  align-items: stretch;
+}
+
+.search-side {
+  width: 35%;
+  height: 100%;
+  padding: 4px 0px 4px 0px;
+  gap: 2px;
+  /* 浮空 tab 的定位参照：让 .search-tabs 的 absolute 以搜索侧栏为基准。 */
+  position: relative;
+}
+
+/* 搜索类型 tab（歌单/专辑/歌手）：浮空，不占搜索侧栏的竖直空间。 */
+.search-tabs {
+  position: absolute;
+  left: 10px;
+  top: 22px;
+  width: 71px;
+  height: 13px;
+  gap: 5px;
+  align-items: center;
+  padding: 1px 0px 1px 5px;
+  border-radius: 6px;
+  border-width: 0px;
+  background: rgba(255, 255, 255, 0.3);
+  glass-rim: 0.8px;
+  backdrop-filter: blur(2px);
+  box-shadow: 0px 0px 5px rgba(0, 0, 0, 0.05);
+}
+
+/* 搜索分类页签同样固定宽度，避免字体把高亮和内容区撑出容器。 */
+.search-tab {
+  width: 17px;
+  height: 11px;
+  flex-shrink: 0;
+  padding: 1px 1px;
+  align-items: center;
+  justify-content: center;
+}
+
+.search-tab-label {
+  width: 100%;
+  height: 100%;
+  color: var(--nana-muted);
+  font-size: 1;
+  transition: color .40s;
+}
+
+.search-tab:hover .search-tab-label {
+  color: var(--nana-text);
+}
+
+.search-songs {
+  flex-grow: 1;
+  height: 100%;
+  padding: 0px 0px 0px 5px;
+  gap: 0px;
+  overflow: hidden;
+}
+
+.search-bar-inline {
+  width: 100%;
+  gap: 0px;
+  padding: 0px 10px;
+  align-items: center;
+}
+
+/* 搜索按钮：绝对定位到输入框内部最右侧，固定正方形避免 hover 被压扁。 */
+#search-submit {
+  position: absolute;
+  right: 0px;
+  top: 0px;
+  width: 15px;
+  height: 15px;
+}
+
+/* 搜索框：15px 高、无边框、白底；右侧留出图标空间。 */
+.search-input-inline {
+  flex-grow: 1;
+  height: 15px;
+  border-width: 0px;
+  border-radius: 5px;
+  background: #ffffff;
+  padding: 0px 20px 0px 6px;
+}
+
+.search-songs-head {
+  align-items: center;
+  /* 表头留出两行高度：数量 + 下方的加载提示。 */
+  height: 22px;
+}
+
+/* 返回按钮的固定槽位：始终占位，保证标题居中；图标用 rail-icon 的 hover。 */
+.search-back-slot {
+  width: 16px;
+  height: 16px;
+  padding: 0px 0px 0px 15px;
+  align-items: center;
+  justify-content: center;
+}
+
+.search-songs-title {
+  flex-grow: 0;
+}
+
+/* 歌手歌曲排序切换按钮：贴标题右侧，绝对定位，不参与标题居中。 */
+.search-sort {
+  position: absolute;
+  left: 0;
+  top: 0;
+  padding: 3px;
+  border-radius: 5px;
+  align-items: center;
+}
+
+.search-sort-label {
+  color: var(--nana-muted);
+  font-size: 0.8;
+}
+
+.search-sort:hover {
+  background: var(--nana-hover);
+}
+
+/* 搜索歌曲列表标题最右侧的歌曲数量（小灰字）。 */
+.search-songs-count {
+  color: var(--nana-muted);
+  font-size: 0.75;
+  padding: 0px 15px 0px 0px;
+}
+
+/* 加载更多提示：绝对定位在数量下方，不参与布局，避免把标题挤偏。 */
+.search-more-hint {
+  position: absolute;
+  right: 15px;
+  top: 15px;
+  color: var(--nana-muted);
+  font-size: 0.75;
+}
+
+
+/* 设置卡片（从汉堡菜单打开）。 */
+.settings-card {
+  position: absolute;
+  width: 80%;
+  height: 90%;
+  padding: 0px;
+  gap: 0px;
+  background: transparent;
+  border-radius: 5px;
+  /*box-shadow:0px 4px rgba(0, 0, 0, 0.14);*/
+}
+
+/* 整个左列（标题 + 页签）是一块背景面板。 */
+.settings-layout {
+  width: 100%;
+  height: 100%;
+  gap: 0px;
+  padding: 10px;
+  align-items: stretch;
+}
+
+.settings-sidebar {
+  width: 20%;
+  height: 100%;
+  padding: 10px 6px;
+  gap: 8px;
+  background: rgba(245, 245, 245, 0.75);
+  backdrop-filter: blur(3px);
+  border-radius: 5px 0px 0px 5px;
+  box-shadow: 0 0px 5px rgba(0, 0, 0, 0.14);
+}
+
+.settings-title-row {
+  width: 100%;
+  height: 22px;
+  align-items: center;
+}
+
+/* 固定宽度的占位，将标题向右推（列布局会忽略 margin）。 */
+.settings-title-indent {
+  width: 14px;
+  height: 1px;
+}
+
+.settings-title {
+  color: var(--nana-text);
+  font-size: 1.1;
+}
+
+.settings-body {
+  width: 100%;
+  flex-grow: 1;
+  gap: 10px;
+  align-items: start;
+}
+
+.settings-tabs {
+  width: 100%;
+  height: 100%;
+}
+
+/* 承载滑动选中条并绘制在标签下方的覆盖层。 */
+.settings-indicator-host {
+  width: 100%;
+  height: 100%;
+}
+
+.settings-tab-list {
+  width: 100%;
+  height: 100%;
+  gap: 2px;
+  padding-left: 6px;
+  justify-content: start;
+  align-items: start;
+}
+
+.settings-tab {
+  width: 100%;
+  height: 18px;
+  gap: 2px;
+  padding: 0px 8px;
+  border-radius: 5px;
+  align-items: center;
+  background: transparent;
+  transition: background .15s;
+}
+
+.settings-tab:hover {
+  background: var(--nana-hover);
+}
+
+.settings-tab-text {
+  width: 100%;
+  height: 100%;
+  color: var(--nana-text);
+  font-size: 0.9;
+}
+
+.settings-content {
+  flex-grow: 1;
+  height: 100%;
+  padding: 0px;
+  justify-content: start;
+  align-items: start;
+  background: #eeeeee;
+  border-radius: 0px 5px 5px 0px;
+  box-shadow: 4 0px 7px rgba(0, 0, 0, 0.14);
+}
+
+.settings-placeholder {
+  color: var(--nana-muted);
+  font-size: 0.9;
+}
+
+
+/* 设置页（歌单 / 屏幕歌词 / 主题外观 / 歌曲缓存 / 键位 / 模组日志）。 */
+.settings-group-title {
+  color: var(--nana-text);
+  font-size: 0.95;
+  padding: 4px 0px 1px 5px;
+}
+
+.settings-page {
+  width: 100%;
+  height: 100%;
+  padding: 10px;
+  gap: 2px;
+  justify-content: start;
+  align-items: start;
+}
+
+.settings-row {
+  width: 100%;
+  height: 15px;
+  gap: 4px;
+  align-items: center;
+}
+
+.settings-row-label {
+  color: var(--nana-text);
+  font-size: 0.85;
+}
+
+.settings-row-value {
+  color: var(--nana-muted);
+  font-size: 0.8;
+}
+
+.settings-options {
+  gap: 4px;
+  align-items: center;
+}
+
+.settings-chip {
+  height: 16px;
+  padding: 0px 5px;
+  border-width: 1px;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--nana-text);
+  font-size: 0.9;
+  transition: background .15s;
+}
+
+.settings-chip:hover {
+  background: var(--nana-hover);
+}
+
+.settings-key {
+  width: 22px;
+  height: 16px;
+  border-width: 1px;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--nana-text);
+  font-size: 0.9;
+  transition: background .15s;
+}
+
+.settings-key:hover {
+  background: var(--nana-hover);
+}
+
+.settings-log-list {
+  width: 100%;
+  gap: 1px;
+  justify-content: flex-start;
+  align-items: stretch;
+}
+
+.settings-log-line {
+  color: var(--nana-muted);
+  font-size: 0.72;
+}
+
+
+.settings-select {
+  width: 56px;
+  height: 15px;
+  border-width: 1px;
+  border-radius: 5px;
+  /*background: #c6c6c6;*/
+  background: transparent;
+  font-size: 0.9;
+}
+
+
+/* 设置页内的分组容器（每个块有独立背景）。 */
+.settings-group-padded {
+  padding: 5px 8px;
+  gap: 2px;
+}
+
+.settings-group {
+  width: 100%;
+  padding: 2px 2px 2px 5px;
+  gap: 0px;
+  background: rgba(255, 255, 255, 0.65);
+  border-radius: 5px;
+}
+
+/* 缓存页：左侧为勾选分类，右侧为环形图。 */
+.cache-summary-row {
+  width: 100%;
+  gap: 0px;
+  align-items: center;
+}
+
+.cache-summary-list {
+  flex-grow: 1;
+  gap: 0px;
+}
+
+.cache-chart-host {
+  width: 110px;
+  height: 50px;
+  flex-shrink: 0;
+}
+
+
+
+/* 悬浮圆形按钮：定位到当前播放歌曲所在行。 */
+.jump-playing {
+  position: absolute;
+  right: 15px;
+  bottom: 45px;
+  width: 16px;
+  height: 16px;
+  border-radius: 8px;
+  border-width: 0px;
+  background: rgba(255, 255, 255, 0.1);
+  glass-rim: 0.8px;
+  backdrop-filter: blur(2px);
+  box-shadow: 0px 0px 5px rgba(0, 0, 0, 0.05);
+  align-items: center;
+  justify-content: center;
+  transition: background .15s ease, transform .15s ease;
+}
+
+.jump-playing:hover {
+  background: rgba(255, 255, 255, 0.5);
+  transform: scale(1.1);
+}
+
+
+/* 设置页的小型内联输入框（歌词颜色、标题修改等）。 */
+.settings-input {
+  width: 50px;
+  height: 15px;
+  border-width: 1px;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--nana-text);
+  font-size: 0.8;
+}
+
+.settings-input-wide {
+  width: 100px;
+}
+
+
+/* 可滚动的设置页（歌词页行数较多）。 */
+.settings-scroll {
+  width: 100%;
+  height: 100%;
+  flex-grow: 1;
+  background: transparent;
+}
+
+
+/* HEX 输入框旁边的实时预览方块。 */
+.settings-color-preview {
+  width: 12px;
+  height: 12px;
+  border-radius: 4px;
+  background: #ffffff;
+  border-width: 1px;
+  border-color: #d0d4da;
+}
+
+
+/* 分组标题和下方卡片之间的间距。 */
+.settings-title-gap {
+  height: 2px;
+}
+
+
+/* 设置滑块：宽高可自由调整。 */
+.settings-slider {
+  width: 76px;
+  height: 12px;
+}
+
+
+/* 歌词 / 缓存 / 日志页使用更窄的右侧内边距：负外边距抵消内容 padding。 */
+.settings-page-lyric {
+  padding: 10px 2px 10px 10px;
+}
+
+.settings-page-cache {
+  padding: 10px 2px 10px 10px;
+}
+
+.settings-page-log {
+  padding: 10px 2px 10px 10px;
+}
+
+/* 自定义播放器卡片背景图（铺满卡片，并由卡片裁剪成圆角）。 */
+.card-background {
+  position: absolute;
+  left: 0px;
+  top: 0px;
+  width: 100%;
+  height: 100%;
+}
+
+/* 设置行中图标尺寸的操作按钮。 */
+.settings-icon-btn {
+  width: 14px;
+  height: 14px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+}
+
+.settings-icon-btn:hover {
+  background: var(--nana-hover);
+}
+
+
+/* 位于窗口与其卡片层之间的自定义背景。 */
+.window-background {
+  position: absolute;
+  left: 0px;
+  top: 0px;
+  width: 100%;
+  height: 100%;
+}
+
+
+/* 设置分组内的小号说明文字。 */
+.settings-text-hint {
+  color: var(--nana-muted);
+  font-size: 0.75;
+}
+
+.settings-text-hint-gap {
+  height: 3px;
+}
+
+#daily30-id-input {
+  width: 55px;
+}
+
+.discover-head {
+  height: 16px;
+  align-items: center;
+  gap: 6px;
+  padding: 0px 8px 0px 12px;
+}
+
+.discover-title {
+  color: var(--nana-muted);
+  font-size: 0.75;
+}
+
+.discover-refresh {
+  padding: 0px 1px;
+}
+
+.discover-refresh-label {
+  color: var(--nana-muted);
+  font-size: 0.75;
+  transition: color .12s;
+}
+
+.discover-refresh:hover .discover-refresh-label {
+  color: var(--nana-text);
+}
+
+.discover-songs {
+  width: 100%;
+  flex-grow: 1;
+}
+
+
+.settings-log-scroll {
+  width: 100%;
+  flex-grow: 1;
+  background: transparent;
+  border-width: 0px;
+}
+
+.settings-log-line {
+  color: var(--nana-muted);
+  font-size: 0.65;
+}
+
+/* 页面切换宿主：列表页签切换时滑入/淡入。 */
+.list-page {
+  width: 100%;
+}
+
+/* 歌曲行右键菜单（从“更多”图标打开）。 */
+.song-menu-backdrop {
+  position: absolute;
+  left: 0px;
+  top: 0px;
+  width: 100%;
+  height: 100%;
+}
+
+.song-menu {
+  position: absolute;
+  width: 60px;
+  padding: 4px;
+  gap: 1px;
+  background: rgba(255, 255, 255, 0.5);
+  backdrop-filter: blur(3px);
+  border-radius: 6px;
+  border-width: 0px;
+  glass-rim: 0.8px;
+  box-shadow: 0 0px 5px rgba(0, 0, 0, 0.14);
+}
+
+/* 分享子菜单单独控制宽度；当前与主菜单保持一致，修改这里不会影响主菜单。 */
+#song-share-menu {
+  width: 65px;
+}
+
+.song-menu-row {
+  width: 100%;
+  height: 12px;
+  align-items: center;
+  padding: 0px 2px;
+}
+
+.song-menu-label {
+  color: var(--nana-text);
+  font-size: 0.75;
+}
+
+/* 歌曲菜单行：悬停时显示柔和的动画背景。 */
+.song-menu-row {
+  border-radius: 3px;
+  padding: 0px 3px;
+  transition: background .12s;
+}
+
+.song-menu-row:hover {
+  background: rgba(0, 0, 0, 0.06);
+}
+
+/* “添加到歌单”选择器。 */
+.add-to-playlist-backdrop {
+  position: absolute;
+  left: 0px;
+  top: 0px;
+  width: 100%;
+  height: 100%;
+}
+
+.add-to-playlist-card {
+  position: absolute;
+  width: 40%;
+  height: 65%;
+  padding: 6px;
+  gap: 4px;
+  background: #ffffff;
+  border-radius: 5px;
+  border-width: 0px;
+  border-color: rgba(0, 0, 0, 0.08);
+  box-shadow: 0 0px 5px rgba(0, 0, 0, 0.14);
+}
+
+.add-to-playlist-title {
+  color: var(--nana-text);
+  font-size: 0.9;
+}
+
+.add-to-playlist-list {
+  width: 100%;
+  flex-grow: 1;
+  background: transparent;
+  border-width: 0px;
+}
+
+/* 音乐房间页（替换主列表显示）。 */
+.rooms-page {
+  width: 35%;
+  height: 100%;
+  padding: 4px 3px 3px 0px;
+  gap: 2px;
+  background: transparent;
+}
+
+.rooms-head {
+  width: 100%;
+  height: 18px;
+  align-items: center;
+  padding: 0px 0px;
+}
+
+.rooms-title {
+  padding: 0px 0px 0px 8px;
+  color: var(--nana-text);
+  font-size: 0.95;
+}
+
+.rooms-list {
+  width: 100%;
+  padding: 0px 0px 0px 8px;
+  flex-grow: 1;
+}
+
+.rooms-empty {
+  color: var(--nana-muted);
+  font-size: 0.8;
+}
+
+/* 创建房间卡片。 */
+.rooms-create-backdrop {
+  position: absolute;
+  left: 0px;
+  top: 0px;
+  width: 100%;
+  height: 100%;
+  background: transparent;
+}
+
+.rooms-create-card {
+  position: absolute;
+  width: 120;
+  height: 64px;
+  padding: 8px;
+  gap: 6px;
+  background: #ffffff;
+  border-radius: 5px;
+  border-width: 0px;
+  box-shadow: 0 0px 5px rgba(0, 0, 0, 0.14);
+}
+
+.rooms-create-title {
+  color: var(--nana-text);
+  font-size: 1;
+}
+
+.rooms-create-input {
+  width: 100%;
+  height: 16px;
+  background: transparent;
+}
+
+.rooms-create-actions {
+  width: 100%;
+  height: 20px;
+  gap: 4px;
+}
+
+/* 两个按钮平分整行：浅灰底、无边框、标签居中。 */
+.rooms-create-btn {
+  flex-grow: 1;
+  height: 100%;
+  border-radius:5px;
+  background: rgba(0, 0, 0, 0.06);
+  border-width: 0px;
+  align-items: center;
+  justify-content: center;
+}
+
+.rooms-create-btn:hover {
+  background: rgba(0, 0, 0, 0.10);
+}
+
+.rooms-create-btn-label {
+  color: var(--nana-text);
+  font-size: 0.85;
+}
+
+/* 房间页顶部：返回 / 居中标题和编辑按钮 / 设置按钮。 */
+.room-head {
+  width: 100%;
+  height: 18px;
+  align-items: center;
+  gap: 2px;
+}
+
+/* 房间页右下角的悬浮图标操作按钮，视觉同定位歌曲按钮。 */
+#room-view {
+  position: relative;
+}
+
+.room-float-actions {
+  position: absolute;
+  right: 0px;
+  bottom: 0px;
+  gap: 5px;
+  align-items: center;
+}
+
+.room-float-btn {
+  width: 16px;
+  height: 16px;
+  border-radius: 8px;
+  border-width: 0px;
+  background: rgba(255, 255, 255, 0.1);
+  glass-rim: 0.8px;
+  backdrop-filter: blur(1px);
+  box-shadow: 0px 0px 5px rgba(0, 0, 0, 0.05);
+  align-items: center;
+  justify-content: center;
+  transition: background .15s ease, transform .15s ease;
+}
+
+.room-float-btn:hover {
+  background: rgba(255, 255, 255, 0.5);
+  transform: scale(1.1);
+}
+
+/* 房间返回箭头整体右移 15px：margin 推动元素本身，hover 与点击判定会一起移动。 */
+#room-back {
+  margin: 0px 0px 0px 8px;
+}
+
+.room-title-wrap {
+  flex-grow: 1;
+  height: 100%;
+  align-items: center;
+  justify-content: center;
+  gap: 0px;
+}
+
+.room-name-edit {
+  width: 12px;
+  height: 12px;
+  border-radius: 6px;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  transition: background .15s ease, transform .15s ease;
+}
+
+.room-name-edit:hover {
+  background: rgba(0, 0, 0, 0.06);
+  transform: scale(1.1);
+}
+
+.room-title {
+  color: var(--nana-text);
+  font-size: 0.95;
+}
+
+.room-members {
+  width: 100%;
+  padding: 0px 0px 0px 8px;
+  flex-grow: 1;
+}
+
+.member-menu {
+  position: absolute;
+  width: 32px;
+  padding: 4px;
+  gap: 2px;
+  background: #ffffff;
+  border-radius: 5px;
+  border-width: 0px;
+  box-shadow: 0 0px 5px rgba(0, 0, 0, 0.14);
+}
+
+.member-menu-title {
+  color: var(--nana-muted);
+  font-size: 0.72;
+  padding: 1px 4px;
+}
+
+.member-menu-row {
+  width: 100%;
+  height: 16px;
+  padding: 0px 4px;
+  border-radius: 3px;
+  align-items: center;
+}
+
+.member-menu-row:hover {
+  background: rgba(0, 0, 0, 0.06);
+}
+
+.member-menu-label {
+  color: var(--nana-text);
+  font-size: 0.85;
+}
+
+/* 成员权限卡片。 */
+.perm-backdrop {
+  position: absolute;
+  left: 0px;
+  top: 0px;
+  width: 100%;
+  height: 100%;
+  background: transparent;
+}
+
+.perm-card {
+  position: absolute;
+  width: 30%;
+  padding: 8px;
+  gap: 6px;
+  background: #ffffff;
+  border-radius: 5px;
+  border-width: 0px;
+  box-shadow: 0 5px 5px rgba(0, 0, 0, 0.14);
+}
+
+.perm-card {
+  color: var(--nana-text);
+}
+
+.perm-title {
+  color: var(--nana-text);
+  font-size: 0.95;
+}
+
+.perm-list {
+  width: 100%;
+  gap: 2px;
+}
+
+.perm-row {
+  width: 100%;
+  height: 16px;
+  gap: 6px;
+  align-items: center;
+}
+
+.perm-label {
+  color: var(--nana-text);
+  font-size: 0.85;
+}
+
+.perm-actions {
+  width: 100%;
+  gap: 6px;
+  align-items: center;
+}
+
+.perm-btn {
+  width: 50px;
+  height: 18px;
+  border-width: 0px;
+  border-radius: 5px;
+  background: #f2f4f7;
+  color: var(--nana-text);
+  font-size: 0.85;
+}
+
+.perm-btn:hover {
+  background: #e6e9ee;
+}
+
+/* 房间列表下方的全宽邀请条。 */
+.rooms-invite {
+  width: 100%;
+  height: 20px;
+  border-width: 0px;
+  border-radius: 5px;
+  background: #f0f0f0;
+  color: var(--nana-text);
+  font-size: 0.8;
+}
+
+.rooms-invite:hover {
+  background: #e5e5e5;
+}
+
+/* 邀请玩家卡片。 */
+.invite-card {
+  position: absolute;
+  width: 40%;
+  height: 160px;
+  padding: 8px;
+  gap: 6px;
+  background: #ffffff;
+  border-radius: 5px;
+  border-width: 0px;
+  box-shadow: 0 0px 5px rgba(0, 0, 0, 0.14);
+  color: var(--nana-text);
+}
+
+.invite-search {
+  width: 100%;
+  height: 20px;
+  background: transparent;
+  border-width: 1px;
+  border-color: rgba(0, 0, 0, 0.12);
+  border-radius: 5px;
+  padding: 0px 8px;
+}
+
+.invite-list {
+  width: 100%;
+  flex-grow: 1;
+}
+
+/* 分享给玩家卡片。 */
+.share-card {
+  position: absolute;
+  width: 40%;
+  height: 180px;
+  padding: 8px;
+  gap: 6px;
+  background: #ffffff;
+  border-radius: 5px;
+  border-width: 0px;
+  box-shadow: 0 0px 5px rgba(0, 0, 0, 0.14);
+  color: var(--nana-text);
+}
+
+.share-search {
+  width: 100%;
+  height: 20px;
+  background: transparent;
+  border-width: 1px;
+  border-color: rgba(0, 0, 0, 0.12);
+  border-radius: 5px;
+  padding: 0px 8px;
+}
+
+.share-list {
+  width: 100%;
+  flex-grow: 1;
+}
+
+/* 房间设置卡片（由房间标题栏中的齿轮按钮打开）。 */
+.room-settings-card {
+  position: absolute;
+  width: 150px;
+  height: 200px;
+  padding: 8px;
+  gap: 2px;
+  background: #eeeeee;
+  border-radius: 5px;
+  border-width: 0px;
+  box-shadow: 0 0px 5px rgba(0, 0, 0, 0.14);
+  color: var(--nana-text);
+}
+
+/* 全宽危险按钮，颜色与退出登录操作一致。 */
+.room-delete-btn {
+  width: 100%;
+  height: 20px;
+  border-width: 0px;
+  border-radius: 4px;
+  background: #e04b4b;
+  color: #ffffff;
+  font-size: 0.85;
+}
+
+.room-delete-btn:hover {
+  background: #d13c3c;
+}

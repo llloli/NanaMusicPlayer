@@ -1,0 +1,932 @@
+<link rel="stylesheet" href="nanamusicplayer:ui/player_main.css">
+
+<column id="app" class="app">
+  <column id="window" class="window">
+
+        <row id="titlebar" class="titlebar">
+      <column class="avatar-frame" id="avatar-button" on-click="open-profile">
+        <img class="avatar" src="luminaui:dynamic/nanamusicplayer/icons/user.png" size="16"/>
+      </column>
+      <label class="app-title" id="app-title">奈の音乐播放器</label>
+      <spacer/>
+      <column class="titlebar-close" on-click="close">
+        <column id="close-icon" class="close-icon">
+          <img src="luminaui:dynamic/nanamusicplayer/icons/close-circle.png" size="12"/>
+        </column>
+      </column>
+      <column id="queue-title-catcher" class="queue-catcher" if="queueOpen" on-click="close-queue"/>
+      <column id="message-title-catcher" class="message-catcher" if="messageOpen" on-click="close-messages"/>
+    </row>
+
+    <column id="card" class="card">
+      <row id="workspace" class="workspace">
+
+        <column id="rail" class="rail">
+          <column id="search-button" class="rail-icon" on-click="open-search">
+            <img src="luminaui:dynamic/nanamusicplayer/icons/search-svgrepo.png" size="10"/>
+          </column>
+          <column id="main-button" class="rail-icon" on-click="show-main">
+            <img src="luminaui:dynamic/nanamusicplayer/icons/main.png" size="10"/>
+          </column>
+          <column id="room-button" class="rail-icon" on-click="show-rooms">
+            <img src="luminaui:dynamic/nanamusicplayer/icons/music-room.png" size="10"/>
+          </column>
+          <spacer/>
+          <column id="message-rail-catcher" class="message-catcher" if="messageOpen" on-click="close-messages"/>
+          <column id="message-button" class="rail-icon" on-click="toggle-messages">
+            <img src="luminaui:dynamic/nanamusicplayer/icons/message.png" size="10" if="!messageNew"/>
+            <img src="luminaui:dynamic/nanamusicplayer/icons/message-new.png" size="10" if="messageNew"/>
+          </column>
+          <column id="hamburger-button" class="rail-icon" on-click="toggle-menu">
+            <img src="luminaui:dynamic/nanamusicplayer/icons/hamburger.png" size="10"/>
+          </column>
+          <column id="queue-rail-catcher" class="queue-catcher" if="queueOpen" on-click="close-queue"/>
+        </column>
+
+        <column id="content" class="main-content">
+          <row id="columns" class="lists-columns">
+
+            <column id="playlists" class="playlists" if="mainPage">
+              <row id="playlists-tabs" class="playlists-tabs">
+                <column id="tab-discover" class="playlists-tab" on-click="show-discover">
+                  <centerfitlabel id="tab-discover-label" class="playlists-tab-label">发现</centerfitlabel>
+                </column>
+                <column id="tab-playlists" class="playlists-tab" on-click="show-playlists">
+                  <centerfitlabel id="tab-playlists-label" class="playlists-tab-label">歌单</centerfitlabel>
+                </column>
+              </row>
+              <column id="discover-list-host" class="playlist-list list-page" if="discoverTab">
+              <row class="discover-head">
+                <label class="discover-title">猜你喜欢</label>
+                <spacer/>
+                <column id="discover-refresh" class="discover-refresh" on-click="refresh-discover">
+                  <label class="discover-refresh-label">换一批</label>
+                </column>
+              </row>
+              <column id="discover-songs-host" class="discover-songs"></column>
+            </column>
+            <column id="playlist-list-host" class="playlist-list list-page" if="playlistsTab"></column>
+            </column>
+
+                        <column id="rooms-page" class="rooms-page" if="roomsLobbyOpen">
+              <row class="rooms-head">
+                <label class="rooms-title">音乐房间</label>
+                <spacer/>
+                <column id="rooms-create" class="room-float-btn" on-click="create-room">
+                  <img src="luminaui:dynamic/nanamusicplayer/icons/add.png" size="10"/>
+                </column>
+              </row>
+              <column id="rooms-list-host" class="rooms-list"></column>
+            </column>
+
+            <column id="room-view" class="rooms-page" if="roomOpen">
+              <row class="room-head">
+                <column id="room-back" class="room-float-btn" on-click="back-to-lobby">
+                  <img src="luminaui:dynamic/nanamusicplayer/icons/back.png" size="10"/>
+                </column>
+                <row class="room-title-wrap">
+                  <label id="room-title" class="room-title">房间</label>
+                  <column id="room-name-edit" class="room-name-edit" on-click="open-rename-room">
+                    <img src="luminaui:dynamic/nanamusicplayer/icons/edit.png" size="8"/>
+                  </column>
+                </row>
+                <column id="room-remove" class="room-float-btn" on-click="open-room-settings">
+                  <img src="luminaui:dynamic/nanamusicplayer/icons/settings.png" size="10"/>
+                </column>
+              </row>
+              <column id="room-members-host" class="room-members"></column>
+              <column class="room-float-actions" if="canJoinRoom">
+                <column id="room-join" class="room-float-btn" on-click="join-room">
+                  <img src="luminaui:dynamic/nanamusicplayer/icons/add.png" size="10"/>
+                </column>
+              </column>
+              <column class="room-float-actions" if="inRoom">
+                <column id="room-action-invite" class="room-float-btn" on-click="open-invite">
+                  <img src="luminaui:dynamic/nanamusicplayer/icons/add.png" size="10"/>
+                </column>
+                <column id="room-action-songs" class="room-float-btn" on-click="toggle-room-songs">
+                  <img src="luminaui:dynamic/nanamusicplayer/icons/room-playlist.png" size="10"/>
+                </column>
+                <column id="room-action-leave" class="room-float-btn" on-click="ask-leave-room">
+                  <img src="luminaui:dynamic/nanamusicplayer/icons/logout-room.png" size="10"/>
+                </column>
+              </column>
+            </column>
+
+            <column id="songs" class="songs" if="!searchMode">
+              <column class="songs-head">
+                <label class="songs-title" id="songs-title-label">我喜欢</label>
+              </column>
+              <column id="song-list-host" class="song-list"></column>
+            </column>
+
+            <row id="search-page" class="search-page" if="searchMode">
+              <column class="search-side">
+                <row class="search-bar-inline">
+                  <input id="search-input" class="search-input-inline" bind="searchQuery" placeholder="搜索歌曲、歌单、专辑或歌手"/>
+                  <column id="search-submit" class="rail-icon" on-click="do-search">
+                    <img src="luminaui:dynamic/nanamusicplayer/icons/search-svgrepo.png" size="10"/>
+                  </column>
+                </row>
+                <column id="search-playlist-host" class="playlist-list" if="searchTab==0"></column>
+                <column id="search-album-host" class="playlist-list" if="searchTab==1"></column>
+                <column id="search-singer-host" class="playlist-list" if="searchTab==2"></column>
+                <!-- 浮空 tab 放在最后声明：后绘制，层级高于列表与高亮层，才能收到点击。 -->
+                <row id="search-tabs" class="search-tabs">
+                  <column id="search-tab-playlist" class="search-tab" on-click="search-tab:0">
+                    <centerfitlabel id="search-tab-playlist-label" class="search-tab-label">歌单</centerfitlabel>
+                  </column>
+                  <column id="search-tab-album" class="search-tab" on-click="search-tab:1">
+                    <centerfitlabel id="search-tab-album-label" class="search-tab-label">专辑</centerfitlabel>
+                  </column>
+                  <column id="search-tab-singer" class="search-tab" on-click="search-tab:2">
+                    <centerfitlabel id="search-tab-singer-label" class="search-tab-label">歌手</centerfitlabel>
+                  </column>
+                </row>
+              </column>
+              <column class="search-songs">
+                <row id="search-songs-head" class="songs-head search-songs-head">
+                  <column class="search-back-slot">
+                    <column id="search-back" class="rail-icon" if="searchInDetail" on-click="search-back">
+                      <img src="luminaui:dynamic/nanamusicplayer/icons/back.png" size="10"/>
+                    </column>
+                  </column>
+                  <spacer/>
+                  <label id="search-songs-title" class="songs-title">搜索结果</label>
+                  <column id="search-sort" class="search-sort" if="searchSortVisible" on-click="search-sort-toggle">
+                    <label id="search-sort-label" class="search-sort-label">最热</label>
+                  </column>
+                  <spacer/>
+                  <label id="search-songs-count" class="search-songs-count">0 首</label>
+                  <label id="search-more-hint" class="search-more-hint"></label>
+                </row>
+                <column id="search-song-host" class="song-list"></column>
+              </column>
+            </row>
+
+            <column id="queue-backdrop" class="queue-backdrop" if="queueOpen" on-click="close-queue"/>
+
+            <column id="queue-layer" class="queue-layer" if="queueOpen">
+              <column id="queue-panel" class="queue-panel">
+                <column class="queue-header">
+                  <column id="queue-back" class="queue-back" on-click="close-queue">
+                    <img src="luminaui:dynamic/nanamusicplayer/icons/back.png" size="10"/>
+                  </column>
+                  <column class="queue-heading">
+                    <label id="queue-title" class="queue-title">正在播放·队列</label>
+                    <label id="queue-count" class="queue-count">共 0 首</label>
+                  </column>
+                </column>
+                <column id="queue-list-host" class="queue-list"></column>
+              </column>
+            </column>
+
+            <column id="message-backdrop" class="message-backdrop" if="messageOpen" on-click="close-messages"/>
+
+            <column id="message-layer" class="message-layer" if="messageOpen">
+              <column id="message-panel" class="message-panel">
+                <column class="message-header">
+                  <column class="message-heading">
+                    <label id="message-title" class="message-title">通知</label>
+                    <label id="message-count" class="message-count">共 0 条</label>
+                  </column>
+                  <column id="message-clear" class="message-clear" on-click="clear-messages">
+                    <img src="luminaui:dynamic/nanamusicplayer/icons/remove.png" size="10"/>
+                  </column>
+                </column>
+                <column id="message-list-host" class="message-list"></column>
+              </column>
+            </column>
+
+          </row>
+
+          <row id="player" class="player">
+            <row class="player-left">
+              <column class="player-cover" id="player-cover"></column>
+              <column id="player-meta" class="player-meta">
+                <label class="now-playing" id="now-title">未在播放</label>
+                <label class="muted" id="now-artist">选择歌曲开始播放</label>
+              </column>
+            </row>
+
+            <column class="player-center">
+              <row class="controls">
+                <column class="ctrl" id="btn-mode" on-click="cycle-mode">
+                  <img src="luminaui:dynamic/nanamusicplayer/icons/shuffle-play.png" size="10"/>
+                </column>
+                <column class="ctrl" id="btn-prev" on-click="prev-song">
+                  <img src="luminaui:dynamic/nanamusicplayer/icons/prev.png" size="10"/>
+                </column>
+                <column class="ctrl ctrl-play" id="btn-play" on-click="toggle-play">
+                  <img src="luminaui:dynamic/nanamusicplayer/icons/play.png" size="12"/>
+                </column>
+                <column class="ctrl" id="btn-next" on-click="next-song">
+                  <img src="luminaui:dynamic/nanamusicplayer/icons/next.png" size="10"/>
+                </column>
+                <column class="ctrl" id="btn-volume" on-click="toggle-volume">
+                  <img src="luminaui:dynamic/nanamusicplayer/icons/volume.png" size="10"/>
+                </column>
+              </row>
+              <row class="progress-row">
+                <label class="play-time" id="elapsed-label">00:00</label>
+                <column id="progress-host" class="progress-slider"></column>
+                <label class="play-time" id="total-label">00:00</label>
+              </row>
+            </column>
+
+            <row class="player-right">
+              <column id="btn-queue" class="queue-btn" on-click="toggle-queue">
+                <img src="luminaui:dynamic/nanamusicplayer/icons/playlist.png" size="10"/>
+              </column>
+              <button id="btn-quality" class="ghost-btn" sound="false" on-click="cycle-quality" icon="luminaui:dynamic/nanamusicplayer/icons/regular-quality.png" icon-size="10"></button>
+              <button id="btn-lyrics" class="ghost-btn" sound="false" on-click="toggle-lyrics" icon="luminaui:dynamic/nanamusicplayer/icons/lyrics-en.png" icon-size="7"></button>
+            </row>
+
+          </row>
+
+          <column id="volume-backdrop" class="volume-backdrop" if="volumeOpen" on-click="close-volume"/>
+
+          <column id="volume-popup" class="volume-popup" if="volumeOpen">
+            <label class="volume-value" id="volume-value">100%</label>
+            <slider id="volume-slider" class="volume-slider" vertical bind="volume" on-change="volume-changed" min="0" max="1" step="0.01"/>
+          </column>
+
+          <column id="jump-playing" class="jump-playing" if="!queueOpen" on-click="jump-to-playing">
+            <img src="luminaui:dynamic/nanamusicplayer/icons/point.png" size="10"/>
+          </column>
+        </column>
+
+      </row>
+    </column>
+
+    <column id="settings-backdrop" class="dialog-backdrop" if="settingsOpen" on-click="close-settings"/>
+
+    <column id="settings-card" class="settings-card" if="settingsOpen">
+      <row class="settings-layout">
+        <column class="settings-sidebar">
+          <stack id="settings-tabs" class="settings-tabs">
+          <column id="settings-indicator-host" class="settings-indicator-host"></column>
+          <column id="settings-tab-list" class="settings-tab-list">
+            <row id="settings-tab-0" class="settings-tab" on-click="settings-tab:0">
+              <fitlabel id="settings-tab-text-0" class="settings-tab-text">歌单</fitlabel>
+            </row>
+            <row id="settings-tab-1" class="settings-tab" on-click="settings-tab:1">
+              <fitlabel id="settings-tab-text-1" class="settings-tab-text">屏幕歌词</fitlabel>
+            </row>
+            <row id="settings-tab-2" class="settings-tab" on-click="settings-tab:2">
+              <fitlabel id="settings-tab-text-2" class="settings-tab-text">主题外观</fitlabel>
+            </row>
+            <row id="settings-tab-3" class="settings-tab" on-click="settings-tab:3">
+              <fitlabel id="settings-tab-text-3" class="settings-tab-text">歌曲缓存</fitlabel>
+            </row>
+            <row id="settings-tab-4" class="settings-tab" on-click="settings-tab:4">
+              <fitlabel id="settings-tab-text-4" class="settings-tab-text">键位</fitlabel>
+            </row>
+            <row id="settings-tab-5" class="settings-tab" on-click="settings-tab:5">
+              <fitlabel id="settings-tab-text-5" class="settings-tab-text">模组日志</fitlabel>
+            </row>
+          </column>
+          </stack>
+        </column>
+        <column class="settings-content">
+<!--          <column id="settings-page-cache" class="settings-page settings-page-cache" if="settingsCache">-->
+            <column id="settings-page-cache" class="settings-page" if="settingsCache">
+<!--            <scroll id="settings-cache-scroll" class="settings-scroll">-->
+            <label class="settings-group-title">预加载</label>
+<!--              <column class="settings-title-gap"/>-->
+            <column class="settings-group">
+              <row class="settings-row">
+                <label class="settings-row-label">提前加载下一首歌</label>
+                <spacer/>
+                <checkbox id="song-preload" kind="switch-dot" size="10" bind="songPreload"/>
+              </row>
+            </column>
+<!--              <column class="settings-title-gap"/>-->
+            <label class="settings-group-title">缓存上限</label>
+<!--              <column class="settings-title-gap"/>-->
+            <column class="settings-group">
+              <row class="settings-row">
+                <label class="settings-row-label">设定歌曲本地缓存上限值</label>
+                <spacer/>
+                <select id="cache-limit-select" class="settings-select" bind="cacheLimit"
+                        options="none,1G,2G,5G" labels="不缓存,1G,2G,5G" sound="false"
+                        dropdown-background="#ffffff"
+                        dropdown-width="56" dropdown-shadow="0 0px 5px rgba(0,0,0,0.14)"
+                        on-change="cache-limit-changed"/>
+              </row>
+            </column>
+<!--              <column class="settings-title-gap"/>-->
+            <label class="settings-group-title">清理缓存</label>
+<!--              <column class="settings-title-gap"/>-->
+            <column class="settings-group">
+              <row class="settings-row">
+                <label class="settings-row-label">清理下方勾选的缓存内容</label>
+                <spacer/>
+                <button class="settings-chip" sound="false" on-click="clear-cache">清理</button>
+              </row>
+
+              <row id="cache-summary-row" class="cache-summary-row">
+                <column id="cache-summary-list" class="cache-summary-list">
+                  <row class="settings-row">
+                    <checkbox bind="cacheClearSongs" size="8"/>
+                    <label class="settings-row-label">歌曲</label>
+                    <label id="settings-cache-songs" class="settings-row-value">计算中…</label>
+                  </row>
+                  <row class="settings-row">
+                    <checkbox bind="cacheClearCovers" size="8"/>
+                    <label class="settings-row-label">封面</label>
+                    <label id="settings-cache-covers" class="settings-row-value">计算中…</label>
+                  </row>
+                  <row class="settings-row">
+                    <checkbox bind="cacheClearLyrics" size="8"/>
+                    <label class="settings-row-label">歌词</label>
+                    <label id="settings-cache-lyrics" class="settings-row-value">计算中…</label>
+                  </row>
+                </column>
+                <column id="cache-chart-host" class="cache-chart-host"></column>
+              </row>
+
+            </column>
+<!--              </scroll>-->
+          </column>
+
+          <column id="settings-page-playlist" class="settings-page" if="settingsPlaylist">
+            <label class="settings-group-title">推荐歌单</label>
+            <column class="settings-group settings-group-padded">
+              <row class="settings-row">
+                <label class="settings-row-label">启用百万收藏歌单</label>
+                <spacer/>
+                <checkbox id="million-playlist-enabled" kind="switch-dot" size="10"
+                          bind="millionPlaylistEnabled"/>
+              </row>
+              <row class="settings-row">
+                <label class="settings-row-label">启用每日30首歌单</label>
+                <spacer/>
+                <checkbox id="daily30-playlist-enabled" kind="switch-dot" size="10"
+                          bind="daily30PlaylistEnabled"/>
+              </row>
+            </column>
+          </column>
+
+          <column id="settings-page-appearance" class="settings-page" if="settingsAppearance">
+            <label class="settings-group-title">主页背景</label>
+            <column class="settings-group settings-group-padded">
+              <row class="settings-row">
+                <label class="settings-row-label">自定义背景图</label>
+                <spacer/>
+                <column id="background-clear" class="settings-icon-btn" on-click="clear-background">
+                  <img src="luminaui:dynamic/nanamusicplayer/icons/remove-picture.png" size="10"/>
+                </column>
+                <column id="background-pick" class="settings-icon-btn" on-click="pick-background">
+                  <img src="luminaui:dynamic/nanamusicplayer/icons/add-picture.png" size="10"/>
+                </column>
+              </row>
+              <row class="settings-row">
+                <label class="settings-row-label">背景模糊</label>
+                <spacer/>
+                <label id="backgroundBlur-value" class="settings-row-value">0%</label>
+                <slider id="backgroundBlur-slider" class="settings-slider" wheel="false"
+                        bind="backgroundBlur" min="0" max="1" step="0.01"/>
+              </row>
+            </column>
+            <label class="settings-group-title">界面尺寸</label>
+            <column class="settings-group settings-group-padded">
+              <row class="settings-row">
+                <label class="settings-row-label">跟随游戏缩放大小</label>
+                <spacer/>
+                <checkbox id="follow-gamegui-zoom" kind="switch-dot" size="10" bind="followGameguiZoom"/>
+              </row>
+              <row class="settings-row">
+                <label class="settings-row-label">自定义界面尺寸</label>
+                <spacer/>
+                <label id="customZoom-value" class="settings-row-value">1.0x</label>
+                <slider id="customZoom-slider" class="settings-slider" wheel="false" bind="customZoomScale"
+                        min="0.75" max="1.5" step="0.05"/>
+                <button class="settings-chip" sound="false" on-click="apply-zoom">应用</button>
+              </row>
+            </column>
+            <label class="settings-group-title">标题修改</label>
+            <column class="settings-group settings-group-padded">
+              <row class="settings-row">
+                <label class="settings-row-label">修改主界面标题名称</label>
+                <spacer/>
+                <input id="appTitle-input" class="settings-input settings-input-wide" bind="appTitle"
+                       maxlength="24" placeholder="奈の音乐播放器"/>
+                <button class="settings-chip" sound="false" on-click="apply-app-title">应用</button>
+              </row>
+            </column>
+          </column>
+          <column id="settings-page-lyric" class="settings-page settings-page-lyric" if="settingsLyric">
+            <scroll id="settings-lyric-scroll" class="settings-scroll">
+              <label class="settings-group-title">歌词颜色</label>
+            <column class="settings-title-gap"/>
+              <column class="settings-group settings-group-padded">
+                <row class="settings-row">
+                  <label class="settings-row-label">跟随封面</label>
+                  <spacer/>
+                  <checkbox id="lyric-follow-cover" kind="switch-dot" size="10" bind="lyricFollowCover"/>
+                </row>
+                <row class="settings-row">
+                  <label class="settings-row-label">HEX 颜色</label>
+                  <spacer/>
+                  <column id="lyric-color-preview" class="settings-color-preview"/>
+                  <input id="lyric-color-input" class="settings-input" bind="lyricColorHex"
+                         maxlength="7" placeholder="#FFFFFF"/>
+                </row>
+                <row class="settings-row">
+                  <label class="settings-row-label">进度渐变</label>
+                  <spacer/>
+                  <checkbox id="lyric-gradient" kind="switch-dot" size="10" bind="lyricGradient"/>
+                </row>
+                <row class="settings-row">
+                  <label class="settings-row-label">渐变宽度 1</label>
+                  <spacer/>
+                  <label id="lyricGradientWidth-value" class="settings-row-value">2.5 字</label>
+                  <slider id="lyricGradientWidth-slider" class="settings-slider" wheel="false" bind="lyricGradientWidth"
+                          min="0.5" max="8" step="0.5"/>
+                </row>
+                <row class="settings-row">
+                  <label class="settings-row-label">渐变宽度 2</label>
+                  <spacer/>
+                  <label id="lyricGradientWidth2-value" class="settings-row-value">2.5 字</label>
+                  <slider id="lyricGradientWidth2-slider" class="settings-slider" wheel="false" bind="lyricGradientWidth2"
+                          min="0.5" max="8" step="0.5"/>
+                </row>
+              </column>
+              <column class="settings-title-gap"/>
+              <label class="settings-group-title">歌词效果预设</label>
+              <column class="settings-title-gap"/>
+              <column class="settings-group settings-group-padded">
+                <row class="settings-row">
+                  <label class="settings-row-label">效果</label>
+                  <spacer/>
+                  <select id="lyric-preset-select" class="settings-select" bind="lyricPreset"
+                          options="water,fragments" labels="水波,3D 碎片" sound="false"
+                          dropdown-background="#ffffff" dropdown-width="60"
+                          dropdown-shadow="0 0px 5px rgba(0,0,0,0.14)"/>
+                </row>
+              </column>
+              <column class="settings-title-gap"/>
+              <label class="settings-group-title">歌词位置</label>
+              <column class="settings-title-gap"/>
+              <column class="settings-group">
+                <row class="settings-row">
+                  <label class="settings-row-label">调整歌词在屏幕中的位置</label>
+                  <spacer/>
+                  <button class="settings-chip" sound="false" on-click="move-lyric">移动</button>
+                </row>
+              </column>
+              <column class="settings-title-gap"/>
+              <label class="settings-group-title">字体大小</label>
+              <column class="settings-title-gap"/>
+              <column class="settings-group settings-group-padded">
+                <row class="settings-row">
+                  <label class="settings-row-label">歌词字体大小</label>
+                  <spacer/>
+                  <label id="lyricFontScale-value" class="settings-row-value">1.5x</label>
+                  <slider id="lyricFontScale-slider" class="settings-slider" wheel="false" bind="lyricFontScale"
+                          min="0.4" max="2.0" step="0.1"/>
+                </row>
+                <row class="settings-row">
+                  <label class="settings-row-label">翻译行字体大小</label>
+                  <spacer/>
+                  <label id="lyricTranslationScale-value" class="settings-row-value">1.2x</label>
+                  <slider id="lyricTranslationScale-slider" class="settings-slider" wheel="false" bind="lyricTranslationScale"
+                          min="0.4" max="1.5" step="0.1"/>
+                </row>
+              </column>
+              <column class="settings-title-gap"/>
+              <label class="settings-group-title">泛光效果</label>
+              <column class="settings-title-gap"/>
+              <column class="settings-group settings-group-padded">
+                <row class="settings-row">
+                  <label class="settings-row-label">泛光范围</label>
+                  <spacer/>
+                  <label id="lyricGlowRadius-value" class="settings-row-value">3 px</label>
+                  <slider id="lyricGlowRadius-slider" class="settings-slider" wheel="false" bind="lyricGlowRadius"
+                          min="1" max="9" step="1"/>
+                </row>
+                <row class="settings-row">
+                  <label class="settings-row-label">泛光强度</label>
+                  <spacer/>
+                  <label id="lyricGlowStrength-value" class="settings-row-value">45%</label>
+                  <slider id="lyricGlowStrength-slider" class="settings-slider" wheel="false" bind="lyricGlowStrength"
+                          min="0" max="1" step="0.05"/>
+                </row>
+              </column>
+              <column class="settings-title-gap"/>
+              <label class="settings-group-title">描边效果</label>
+              <column class="settings-title-gap"/>
+              <column class="settings-group settings-group-padded">
+                <row class="settings-row">
+                  <label class="settings-row-label">描边宽度</label>
+                  <spacer/>
+                  <label id="lyricOutlineWidth-value" class="settings-row-value">1.0 px</label>
+                  <slider id="lyricOutlineWidth-slider" class="settings-slider" wheel="false" bind="lyricOutlineWidth"
+                          min="0" max="4" step="0.5"/>
+                </row>
+                <row class="settings-row">
+                  <label class="settings-row-label">描边透明度</label>
+                  <spacer/>
+                  <label id="lyricOutlineOpacity-value" class="settings-row-value">60%</label>
+                  <slider id="lyricOutlineOpacity-slider" class="settings-slider" wheel="false" bind="lyricOutlineOpacity"
+                          min="0" max="1" step="0.05"/>
+                </row>
+              </column>
+              <column class="settings-title-gap"/>
+              <label class="settings-group-title">内发光效果</label>
+              <column class="settings-title-gap"/>
+              <column class="settings-group settings-group-padded">
+                <row class="settings-row">
+                  <label class="settings-row-label">内发光宽度</label>
+                  <spacer/>
+                  <label id="lyricInnerGlowWidth-value" class="settings-row-value">3.0 px</label>
+                  <slider id="lyricInnerGlowWidth-slider" class="settings-slider" wheel="false" bind="lyricInnerGlowWidth"
+                          min="0" max="16" step="1"/>
+                </row>
+                <row class="settings-row">
+                  <label class="settings-row-label">内发光透明度</label>
+                  <spacer/>
+                  <label id="lyricInnerGlowOpacity-value" class="settings-row-value">35%</label>
+                  <slider id="lyricInnerGlowOpacity-slider" class="settings-slider" wheel="false" bind="lyricInnerGlowOpacity"
+                          min="0" max="1" step="0.05"/>
+                </row>
+              </column>
+              <column class="settings-title-gap"/>
+              <label class="settings-group-title">歌词透明度</label>
+              <column class="settings-title-gap"/>
+              <column class="settings-group settings-group-padded">
+                <row class="settings-row">
+                  <label class="settings-row-label">高亮行剩余文字透明度</label>
+                  <spacer/>
+                  <label id="lyricUnsungAlpha-value" class="settings-row-value">45%</label>
+                  <slider id="lyricUnsungAlpha-slider" class="settings-slider" wheel="false" bind="lyricUnsungAlpha"
+                          min="0" max="1" step="0.05"/>
+                </row>
+                <row class="settings-row">
+                  <label class="settings-row-label">普通行透明度</label>
+                  <spacer/>
+                  <label id="lyricContextAlpha-value" class="settings-row-value">55%</label>
+                  <slider id="lyricContextAlpha-slider" class="settings-slider" wheel="false" bind="lyricContextAlpha"
+                          min="0" max="1" step="0.05"/>
+                </row>
+                <row class="settings-row">
+                  <label class="settings-row-label">翻译行透明度</label>
+                  <spacer/>
+                  <label id="lyricTranslationAlpha-value" class="settings-row-value">69%</label>
+                  <slider id="lyricTranslationAlpha-slider" class="settings-slider" wheel="false" bind="lyricTranslationAlpha"
+                          min="0" max="1" step="0.05"/>
+                </row>
+              </column>
+              <column class="settings-title-gap"/>
+              <label class="settings-group-title">歌词排版</label>
+              <column class="settings-title-gap"/>
+              <column class="settings-group settings-group-padded">
+                <row class="settings-row">
+                  <label class="settings-row-label">歌词对齐方式</label>
+                  <spacer/>
+                  <select id="lyric-alignment-select" class="settings-select" bind="lyricAlignment"
+                          options="left,center,right" labels="左对齐,居中,右对齐" sound="false"
+                          dropdown-background="#ffffff" dropdown-width="60"
+                          dropdown-shadow="0 0px 5px rgba(0,0,0,0.14)"/>
+                </row>
+                <row class="settings-row">
+                  <label class="settings-row-label">歌词行数</label>
+                  <spacer/>
+                  <label id="lyricLines-value" class="settings-row-value">3 行</label>
+                  <slider id="lyricLines-slider" class="settings-slider" wheel="false" bind="lyricLines"
+                          min="1" max="10" step="1"/>
+                </row>
+                <row class="settings-row">
+                  <label class="settings-row-label">歌词行距</label>
+                  <spacer/>
+                  <label id="lyricLineGap-value" class="settings-row-value">10 px</label>
+                  <slider id="lyricLineGap-slider" class="settings-slider" wheel="false" bind="lyricLineGap"
+                          min="0" max="30" step="1"/>
+                </row>
+                <row class="settings-row">
+                  <label class="settings-row-label">歌词显示宽度</label>
+                  <spacer/>
+                  <label id="lyricMaxChars-value" class="settings-row-value">15 字</label>
+                  <slider id="lyricMaxChars-slider" class="settings-slider" wheel="false" bind="lyricMaxChars"
+                          min="5" max="30" step="1"/>
+                </row>
+              </column>
+
+            </scroll>
+          </column>
+
+          <column id="settings-page-keys" class="settings-page" if="settingsKeys">
+            <label class="settings-group-title">键位设置</label>
+            <column class="settings-group settings-group-padded">
+              <row class="settings-row">
+                <label class="settings-row-label">打开播放器</label>
+                <spacer/>
+                <button id="settings-key-chip" class="settings-key" sound="false" on-click="capture-key">J</button>
+              </row>
+              <label class="settings-text-hint">点击右边按钮修改</label>
+              <column class="settings-text-hint-gap"/>
+            </column>
+          </column>
+
+          <column id="settings-page-log" class="settings-page" if="settingsLog">
+            <label class="settings-group-title">日志log</label>
+            <column class="settings-group settings-group-padded settings-log-group">
+              <row class="settings-row">
+                <label class="settings-row-label">deBug</label>
+                <spacer/>
+                <checkbox id="debug-log-switch" kind="switch-dot" size="10" bind="debugLog"/>
+              </row>
+              <row class="settings-row">
+              <label class="settings-row-label">模组调试日志</label>
+              <spacer/>
+              <button class="settings-chip" sound="false" on-click="refresh-log">刷新</button>
+              <button class="settings-chip" sound="false" on-click="clear-log">清空</button>
+              </row>
+            <column id="settings-log-list" class="settings-log-list">
+              <scroll id="settings-log-scroll" class="settings-log-scroll">
+                <column class="settings-log-content">
+                <label id="settings-log-0" class="settings-log-line"></label>
+                <label id="settings-log-1" class="settings-log-line"></label>
+                <label id="settings-log-2" class="settings-log-line"></label>
+                <label id="settings-log-3" class="settings-log-line"></label>
+                <label id="settings-log-4" class="settings-log-line"></label>
+                <label id="settings-log-5" class="settings-log-line"></label>
+                <label id="settings-log-6" class="settings-log-line"></label>
+                <label id="settings-log-7" class="settings-log-line"></label>
+                <label id="settings-log-8" class="settings-log-line"></label>
+                <label id="settings-log-9" class="settings-log-line"></label>
+                <label id="settings-log-10" class="settings-log-line"></label>
+                <label id="settings-log-11" class="settings-log-line"></label>
+                <label id="settings-log-12" class="settings-log-line"></label>
+                <label id="settings-log-13" class="settings-log-line"></label>
+                <label id="settings-log-14" class="settings-log-line"></label>
+                <label id="settings-log-15" class="settings-log-line"></label>
+                <label id="settings-log-16" class="settings-log-line"></label>
+                <label id="settings-log-17" class="settings-log-line"></label>
+                </column>
+              </scroll>
+            </column>
+            </column>
+          </column>
+        </column>
+      </row>
+    </column>
+
+    <label id="toast-message" class="toast" if="toastVisible"></label>
+
+    <column id="logout-backdrop" class="dialog-backdrop" if="logoutConfirmOpen" on-click="cancel-logout"/>
+
+    <column id="logout-confirm" class="dialog" if="logoutConfirmOpen">
+      <label class="dialog-title">退出登录</label>
+      <label class="dialog-text">确定要退出当前账号吗？</label>
+      <row class="dialog-actions">
+        <button class="dialog-btn" sound="false" on-click="cancel-logout">取消</button>
+        <button class="dialog-btn dialog-btn-danger" sound="false" on-click="confirm-logout">退出登录</button>
+      </row>
+    </column>
+
+    <column id="menu-backdrop" class="menu-backdrop" if="menuOpen" on-click="close-menu"/>
+
+    <column id="hamburger-menu" class="hamburger-menu" if="menuOpen">
+      <row id="menu-about" class="menu-item" on-click="open-about">
+        <img src="luminaui:dynamic/nanamusicplayer/icons/about.png" size="8"/>
+        <label class="menu-item-text">关于</label>
+      </row>
+      <row class="menu-item" on-click="open-settings">
+        <img src="luminaui:dynamic/nanamusicplayer/icons/settings.png" size="8"/>
+        <label class="menu-item-text">设置</label>
+      </row>
+      <row id="menu-logout" class="menu-item menu-item-danger" enabled="loggedIn" on-click="request-logout">
+        <img src="luminaui:dynamic/nanamusicplayer/icons/exit.png" size="8"/>
+        <label id="menu-logout-text" class="menu-item-text">退出登录</label>
+      </row>
+    </column>
+
+    <column id="about-backdrop" class="dialog-backdrop" if="aboutOpen" on-click="close-about"/>
+
+    <column id="about-card" class="about-card" if="aboutOpen">
+      <row class="about-head">
+        <img src="luminaui:dynamic/nanamusicplayer/icons/logo.png" size="26"/>
+        <column class="about-heading">
+          <label class="about-title">Nana Music Player</label>
+          <label class="about-subtitle">Minecraft 1.21.1 · NeoForge</label>
+        </column>
+      </row>
+      <column class="about-description">
+        <label class="about-description-line">在Minecraft里听歌、看逐字歌词，</label>
+        <label class="about-description-line">也能和朋友们一起分享歌曲。</label>
+      </column>
+      <column class="about-divider"></column>
+      <label class="about-features">感谢DeepSeek对本Mod的独家技术支持</label>
+      <label class="about-features">感谢Lumina UI对界面的绘制</label>
+      <label class="about-features">感谢L-1124对音乐API的支持</label>
+      <column class="about-meta">
+        <row class="about-meta-row">
+          <label class="about-meta-key">作者</label>
+          <label class="about-meta-value">奈奈白花</label>
+        </row>
+        <row class="about-meta-row">
+          <label class="about-meta-key">版本</label>
+          <label id="about-version" class="about-meta-value">1.0.0</label>
+        </row>
+        <row class="about-meta-row">
+          <label class="about-meta-key">界面</label>
+          <label class="about-meta-value">Lumina UI</label>
+        </row>
+        <row class="about-meta-row">
+          <label class="about-meta-key">协议</label>
+          <label class="about-meta-value">GPL-3.0-only</label>
+        </row>
+      </column>
+      <label class="about-note">音乐内容来自 QQ 音乐，版权归原作者所有。</label>
+      <row class="dialog-actions">
+        <button class="dialog-btn" sound="false" on-click="close-about">关闭</button>
+      </row>
+    </column>
+
+    <column id="profile-backdrop" class="profile-backdrop" if="profileOpen" on-click="close-profile"/>
+
+    <column id="profile-card" class="profile-card" if="profileOpen">
+      <row class="profile-head">
+        <column id="profile-avatar" class="profile-avatar"></column>
+        <column class="profile-info">
+          <label class="profile-nick" id="profile-nick">未登录</label>
+          <label class="profile-qq" id="profile-qq">QQ: —</label>
+          <row class="profile-vip-row" if="vip">
+            <label id="profile-vip" class="profile-vip"></label>
+          </row>
+        </column>
+      </row>
+
+      <row class="profile-actions" if="loginVisible">
+        <button class="profile-btn" sound="false" on-click="open-qr">扫码登录</button>
+        <button class="profile-btn" sound="false" on-click="open-cookie">Cookie 登录</button>
+      </row>
+
+      <column id="qr-panel" class="qr-panel" if="qrOpen">
+        <column id="qr-image" class="qr-image" on-click="open-qr"></column>
+        <label class="profile-status" id="qr-status">正在获取二维码...</label>
+      </column>
+
+      <column id="cookie-panel" class="cookie-panel" if="cookieOpen">
+        <input id="cookie-text" class="profile-input" bind="cookieText" placeholder="粘贴完整 cookie"/>
+        <button class="profile-btn" sound="false" on-click="submit-cookie">登录</button>
+        <label class="profile-status" id="cookie-status"></label>
+      </column>
+    </column>
+
+  </column>
+          <column id="song-menu-backdrop" class="song-menu-backdrop" if="songMenuOpen" on-click="close-song-menu"/>
+
+          <column id="song-menu" class="song-menu" if="songMenuOpen">
+            <row id="song-menu-share" class="song-menu-row" on-click="open-share-menu">
+              <label class="song-menu-label">分享</label>
+              <spacer/>
+              <img src="luminaui:dynamic/nanamusicplayer/icons/arrow-right.png" size="8"/>
+            </row>
+            <row id="song-menu-add-queue" class="song-menu-row" on-click="add-song-to-queue">
+              <label class="song-menu-label">添加到正在播放</label>
+            </row>
+            <row id="song-menu-add" class="song-menu-row" on-click="open-add-to-playlist">
+              <label id="song-menu-add-label" class="song-menu-label">添加到歌单</label>
+            </row>
+            <row id="song-menu-remove" class="song-menu-row" on-click="remove-from-playlist">
+              <label id="song-menu-remove-label" class="song-menu-label">从歌单删除</label>
+            </row>
+            <row id="song-menu-room-add" class="song-menu-row" on-click="add-song-to-room">
+              <label class="song-menu-label">添加到房间</label>
+            </row>
+            <row id="song-menu-room-remove" class="song-menu-row" on-click="remove-song-from-room">
+              <label class="song-menu-label">从房间删除</label>
+            </row>
+          </column>
+
+          <column id="song-share-menu" class="song-menu" if="shareMenuOpen">
+            <row id="song-share-player" class="song-menu-row" on-click="share-to-player">
+              <label class="song-menu-label">分享歌曲到玩家</label>
+            </row>
+            <row id="song-share-server" class="song-menu-row" on-click="share-to-server">
+              <label class="song-menu-label">分享歌曲到服务器</label>
+            </row>
+          </column>
+
+          <column id="add-to-playlist-backdrop" class="add-to-playlist-backdrop" if="addToPlaylistOpen" on-click="close-add-to-playlist"/>
+
+          <column id="add-to-playlist-card" class="add-to-playlist-card" if="addToPlaylistOpen">
+            <label class="add-to-playlist-title">添加到歌单</label>
+            <column id="add-to-playlist-host" class="add-to-playlist-list"></column>
+          </column>
+
+          <column id="share-card-backdrop" class="perm-backdrop" if="shareCardOpen" on-click="close-share-card"/>
+
+          <column id="share-card" class="share-card" if="shareCardOpen">
+            <label class="perm-title">分享给...</label>
+            <input id="share-search" class="share-search" bind="shareQuery" placeholder="搜索玩家"/>
+            <column id="share-list-host" class="share-list"></column>
+            <row class="perm-actions">
+              <spacer/>
+              <button class="perm-btn" sound="false" on-click="close-share-card">取消</button>
+              <button id="share-confirm" class="perm-btn" sound="false" on-click="confirm-share">确定</button>
+            </row>
+          </column>
+
+          <column id="invite-backdrop" class="perm-backdrop" if="inviteOpen" on-click="close-invite"/>
+
+          <column id="invite-card" class="invite-card" if="inviteOpen">
+            <label class="perm-title">邀请玩家</label>
+            <input id="invite-search" class="invite-search" bind="inviteQuery" placeholder="搜索玩家"/>
+            <column id="invite-list-host" class="invite-list"></column>
+            <row class="perm-actions">
+              <spacer/>
+              <button class="perm-btn" sound="false" on-click="close-invite">取消</button>
+              <button class="perm-btn" sound="false" on-click="confirm-invite">确认</button>
+            </row>
+          </column>
+
+          <column id="room-settings-backdrop" class="perm-backdrop" if="roomSettingsOpen" on-click="close-room-settings"/>
+
+          <column id="room-settings-card" class="room-settings-card" if="roomSettingsOpen">
+            <label class="perm-title">房间设置</label>
+            <label class="settings-group-title">添加歌曲</label>
+            <column class="settings-group settings-group-padded">
+              <row class="settings-row">
+                <label class="settings-row-label">成员添加/删除歌曲需审批</label>
+                <spacer/>
+                <checkbox id="room-approve-adds" kind="switch-dot" size="10" color="#9f9f9f"
+                          bind="roomApproveSongAdds" on-change="room-approve-adds-changed"/>
+              </row>
+            </column>
+            <spacer/>
+            <button class="room-delete-btn" sound="false" on-click="ask-delete-room">删除房间</button>
+          </column>
+
+    <column id="room-leave-backdrop" class="dialog-backdrop" if="roomLeaveOpen" on-click="cancel-leave-room"/>
+
+    <column id="room-leave-confirm" class="dialog" if="roomLeaveOpen">
+      <label class="dialog-title">退出房间</label>
+      <label class="dialog-text">确定要退出当前房间吗？</label>
+      <row class="dialog-actions">
+        <button class="dialog-btn" sound="false" on-click="cancel-leave-room">取消</button>
+        <button class="dialog-btn dialog-btn-danger" sound="false" on-click="confirm-leave-room">退出房间</button>
+      </row>
+    </column>
+
+    <column id="room-delete-backdrop" class="dialog-backdrop" if="roomDeleteOpen" on-click="cancel-delete-room"/>
+
+    <column id="room-delete-confirm" class="dialog" if="roomDeleteOpen">
+      <label class="dialog-title">删除房间</label>
+      <label class="dialog-text">确定要删除这个房间吗？</label>
+      <row class="dialog-actions">
+        <button class="dialog-btn" sound="false" on-click="cancel-delete-room">取消</button>
+        <button class="dialog-btn dialog-btn-danger" sound="false" on-click="confirm-delete-room">删除</button>
+      </row>
+    </column>
+
+
+          <column id="perm-backdrop" class="perm-backdrop" if="permOpen" on-click="cancel-permission"/>
+
+          <column id="perm-card" class="perm-card" if="permOpen">
+            <label class="perm-title">播放控制权限</label>
+            <column class="perm-list">
+              <row class="perm-row">
+                <checkbox color="#4a4a4a" id="perm-add-songs" size="8" bind="permAddSongs"/>
+                <label class="perm-label">添加/删除歌曲</label>
+              </row>
+              <row class="perm-row">
+                <checkbox color="#4a4a4a" id="perm-play-pause" size="8" bind="permPlayPause"/>
+                <label class="perm-label">暂停/开始播放</label>
+              </row>
+              <row class="perm-row">
+                <checkbox color="#4a4a4a" id="perm-prev-next" size="8" bind="permPrevNext"/>
+                <label class="perm-label">上一曲/下一曲</label>
+              </row>
+              <row class="perm-row">
+                <checkbox color="#4a4a4a" id="perm-seek" size="8" bind="permSeek"/>
+                <label class="perm-label">歌曲进度调整</label>
+              </row>
+            </column>
+            <row class="perm-actions">
+              <spacer/>
+              <button class="perm-btn" sound="false" on-click="cancel-permission">取消</button>
+              <button class="perm-btn" sound="false" on-click="confirm-permission">确认</button>
+            </row>
+          </column>
+
+          <column id="rooms-create-backdrop" class="rooms-create-backdrop" if="roomsCreateOpen" on-click="cancel-create-room"/>
+
+          <column id="rooms-create-card" class="rooms-create-card" if="roomsCreateOpen">
+            <label class="rooms-create-title">房间名字</label>
+            <input id="rooms-create-input" class="rooms-create-input" bind="roomName" maxlength="20"
+                   placeholder="不超过10个字"/>
+            <row class="rooms-create-actions">
+              <column class="rooms-create-btn" on-click="cancel-create-room">
+                <label class="rooms-create-btn-label">取消</label>
+              </column>
+              <column class="rooms-create-btn" on-click="confirm-create-room">
+                <label class="rooms-create-btn-label">确定</label>
+              </column>
+            </row>
+          </column>
+
+</column>

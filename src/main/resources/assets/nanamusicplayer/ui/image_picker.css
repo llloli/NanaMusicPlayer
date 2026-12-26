@@ -1,0 +1,85 @@
+/* 图片选择器窗口内容（外框本身由 Lumina Window 控件绘制）。 */
+.picker-app {
+  width: 100%;
+  height: 100%;
+}
+
+.picker-body {
+  width: 100%;
+  height: 100%;
+  gap: 6px;
+}
+
+.picker-pathbar {
+  width: 100%;
+  gap: 4px;
+  align-items: center;
+}
+
+.picker-path-input {
+  flex-grow: 1;
+  height: 16px;
+  border-width: 0px;
+  border-radius: 4px;
+  background: #f2f4f7;
+  color: #2b2f36;
+  font-size: 0.8;
+}
+
+.picker-scroll {
+  width: 100%;
+  height: 100%;
+  flex-grow: 1;
+}
+
+.picker-grid-host {
+  width: 100%;
+}
+
+.picker-actions {
+  width: 100%;
+  gap: 6px;
+  align-items: center;
+}
+
+.picker-status {
+  color: var(--nana-muted);
+  font-size: 0.75;
+}
+
+.picker-btn {
+  height: 18px;
+  padding: 0px 10px;
+  border-width: 0px;
+  border-radius: 5px;
+  background: #f2f4f7;
+  color: #2b2f36;
+  font-size: 0.85;
+}
+
+.picker-btn:hover {
+  background: #e6e9ee;
+}
+
+.picker-btn-sm {
+  height: 16px;
+  padding: 0px 6px;
+  border-width: 0px;
+  border-radius: 4px;
+  background: #f2f4f7;
+  color: #2b2f36;
+  font-size: 0.8;
+}
+
+.picker-btn-sm:hover {
+  background: #e6e9ee;
+}
+
+.picker-btn-primary {
+  background: #9f9f9f;
+  color: #ffffff;
+}
+
+.picker-btn-primary:hover {
+  background: #8f8f8f;
+}
