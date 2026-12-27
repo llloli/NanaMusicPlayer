@@ -7,6 +7,7 @@ uniform float ClearWeight;
 uniform float OvercastWeight;
 uniform float SnowMix;
 uniform float LightningFlash;
+uniform float Night;
 uniform float CloudAspect;
 uniform float Wind;
 uniform vec3 CloudOffset;
@@ -30,9 +31,12 @@ float roundedBoxSdf(vec2 p, vec2 b, vec4 r) {
 }
 
 // 三维噪声纹理的 R/G/B 分别是云团大形、Worley 云泡、边缘细节。
-float noiseAt(vec3 p) {
-    vec4 n = texture(Sampler0, p);
-    return n.r * 0.46 + n.g * 0.39 + n.b * 0.15;
+// 这里提高细节权重，并让高频细节反向侵蚀轮廓，避免云团边缘像均匀的白色烟雾。
+float cloudField(vec3 p, float overcast) {
+    vec3 n = texture(Sampler0, p).rgb;
+    float shape = n.r * 0.44 + n.g * 0.38 + n.b * 0.18;
+    shape -= (n.b - 0.5) * mix(0.12, 0.05, overcast);
+    return shape;
 }
 
 void main() {
@@ -43,9 +47,11 @@ void main() {
     float total = clamp(weightSum, 0.0, 1.0);
     float overcast = clamp(OvercastWeight / max(weightSum, 0.0001), 0.0, 1.0);
 
-    float threshold = mix(0.60, 0.57, overcast);
-    float softness = mix(0.08, 0.09, overcast);
-    float absorption = mix(3.0, 2.6, overcast);
+    // 晴天云边缘再收紧一些，并增加一点吸收，让云团更像有体积的积云；
+    // 阴云保持原来的覆盖阈值和柔和边缘。
+    float threshold = mix(0.615, 0.57, overcast);
+    float softness = mix(0.060, 0.09, overcast);
+    float absorption = mix(3.1, 2.6, overcast);
 
     vec3 drift = vec3(
             CloudTime * (0.006 + Wind * 0.014),
@@ -60,11 +66,16 @@ void main() {
     vec3 snowShade = vec3(0.86, 0.89, 0.95);
     vec3 overcastLit = mix(rainLit, snowLit, clamp(SnowMix, 0.0, 1.0));
     vec3 overcastShade = mix(rainShade, snowShade, clamp(SnowMix, 0.0, 1.0));
-    vec3 litColor = mix(vec3(1.0, 1.0, 1.0), overcastLit, overcast);
-    // 晴天云固定为纯白，不再因体积受光采样而发灰。
-    vec3 shadeColor = mix(vec3(1.0, 1.0, 1.0), overcastShade, overcast);
+    // 晴天云白天再提白：受光面纯白，背光面只留很浅的蓝灰阴影；
+    // 夜晚保留偏蓝的月光云，但整体明显提亮，不再压成一整块黑团；
+    // 阴云/雨雪云的配色保持原样。
+    float night = clamp(Night, 0.0, 1.0);
+    vec3 clearLit = mix(vec3(1.0, 1.0, 1.0), vec3(0.72, 0.76, 0.85), night);
+    vec3 clearShade = mix(vec3(0.82, 0.86, 0.92), vec3(0.50, 0.54, 0.64), night);
+    vec3 litColor = mix(clearLit, overcastLit, overcast);
+    vec3 shadeColor = mix(clearShade, overcastShade, overcast);
 
-    const int STEPS = 8;
+    const int STEPS = 12;
     float stepSize = 1.0 / float(STEPS);
     vec3 accum = vec3(0.0);
     float transmittance = 1.0;
@@ -72,13 +83,18 @@ void main() {
     for (int i = 0; i < STEPS; i++) {
         float z = (float(i) + 0.5) * stepSize;
         vec3 samplePos = basePos + vec3(0.0, 0.0, z * 0.80);
-        float n = noiseAt(samplePos);
+        float n = cloudField(samplePos, overcast);
         float density = pow(smoothstep(threshold, threshold + softness, n), 1.5);
         if (density > 0.001) {
-            float lightNoise = noiseAt(samplePos + lightStep);
-            float light = exp(-max(lightNoise - threshold * 0.62, 0.0) * 3.8);
+            float lightNoise = cloudField(samplePos + lightStep, overcast);
+            float light = exp(-max(lightNoise - threshold * mix(0.55, 0.62, overcast), 0.0)
+                    * mix(4.8, 3.8, overcast));
+            float edge = 1.0 - smoothstep(threshold, threshold + softness, n);
+            vec3 sampleColor = mix(shadeColor, litColor, clamp(light, 0.0, 1.0));
+            // 受光的薄边缘补一点银色亮边，模拟光穿过云边时的散射。
+            sampleColor += litColor * (edge * light * 0.10);
             float alpha = 1.0 - exp(-density * stepSize * absorption);
-            accum += transmittance * alpha * mix(shadeColor, litColor, light);
+            accum += transmittance * alpha * sampleColor;
             transmittance *= 1.0 - alpha;
             if (transmittance < 0.02) {
                 break;

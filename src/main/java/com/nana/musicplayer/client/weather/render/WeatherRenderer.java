@@ -17,10 +17,11 @@ import java.util.List;
 /**
  * 天气模块自己的渲染器。
  *
- * <p>这里全部使用自研的天气绘制：场景层依次绘制体积云、压暗层、主界面底边雪带和场景层雷电；
- * 前景层绘制容器积雪、容器消失后下落的雪块、雨丝、雪点和屏幕水痕。底边雪带留在场景层，
- * 所以不会盖住底部的播放控制栏。不调用 Lumina 自带的特效/粒子类；场景层和前景层共用同一
- * 个引擎，渲染职责按 {@code renderScene} / {@code renderOverlay} 分开。</p>
+ * <p>这里全部使用自研的天气绘制：场景层依次绘制体积云、晴天白天太阳星芒/日晕和镜头光晕、压暗层、
+ * 主界面底边雪带和场景层雷电；前景层绘制容器积雪、容器消失后下落的雪块、雨丝、雪点和
+ * 屏幕水痕。底边雪带留在场景层，所以不会盖住底部的播放控制栏。不调用 Lumina 自带的
+ * 特效/粒子类；场景层和前景层共用同一个引擎，渲染职责按 {@code renderScene} /
+ * {@code renderOverlay} 分开。</p>
  */
 public final class WeatherRenderer {
     public void renderScene(Canvas canvas, WeatherEngine engine) {

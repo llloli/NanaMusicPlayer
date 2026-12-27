@@ -23,7 +23,7 @@ import java.util.Set;
  * 主界面天气特效的接入层。
  *
  * <p>生命周期跟随主窗口：界面构建时在 `#window` 内挂载两个绘制宿主，界面销毁时停止；
- * 缩放导致窗口重建时只重挂图层，天气引擎及其粒子状态保留。天气来源只读客户端世界。</p>
+ * 缩放导致窗口重建时只重挂图层，天气引擎及其粒子状态保留。天气与昼夜来源只读客户端世界。</p>
  */
 final class WeatherManager {
     private static final WeatherSensor SENSOR = new WeatherSensor();

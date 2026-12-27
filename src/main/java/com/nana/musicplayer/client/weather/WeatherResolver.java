@@ -26,7 +26,8 @@ public final class WeatherResolver {
                 snow ? 1f : 0f,
                 lightning ? 1f : 0f,
                 rain ? 1f : (snow ? 0.7f : 0f),
-                rain ? 1f : 0f
+                rain ? 1f : 0f,
+                reading.night()
         );
     }
 }

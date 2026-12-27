@@ -18,6 +18,8 @@ public final class WeatherChannels {
     private final Channel wind = new Channel(2.5f, 3.2f);
     /** 水痕的下降时间故意长很多：雨停以后还要慢慢流淌、蒸发。 */
     private final Channel waterFilm = new Channel(1.4f, 12.0f);
+    /** 昼夜切换用短过渡；正常黄昏/黎明由采样器连续变化，这里只抹平 /time 跳变。 */
+    private final Channel night = new Channel(1.2f, 1.2f);
 
     /**
      * 首次创建天气引擎时调用：天气通道直接对齐当前天气，总开关从 0 淡入，
@@ -32,6 +34,7 @@ public final class WeatherChannels {
         lightning.setCurrent(targets.lightning());
         wind.setCurrent(targets.wind());
         waterFilm.setCurrent(targets.waterFilm());
+        night.setCurrent(targets.night());
 
         setTargets(targets);
         master.setCurrent(0f);
@@ -47,6 +50,7 @@ public final class WeatherChannels {
         lightning.setTarget(targets.lightning());
         wind.setTarget(targets.wind());
         waterFilm.setTarget(targets.waterFilm());
+        night.setTarget(targets.night());
     }
 
     public void setEnabled(boolean enabled) {
@@ -63,6 +67,7 @@ public final class WeatherChannels {
         lightning.update(dt);
         wind.update(dt);
         waterFilm.update(dt);
+        night.update(dt);
     }
 
     public float master() {
@@ -112,6 +117,11 @@ public final class WeatherChannels {
 
     public float waterFilmWeight() {
         return master.current * waterFilm.current();
+    }
+
+    /** 当前夜晚程度；0 为白天，1 为深夜，供夜晚压暗晴天云层、并隐藏白天太阳光效和镜头光晕。 */
+    public float nightFactor() {
+        return night.current();
     }
 
     private static float smooth(float t) {

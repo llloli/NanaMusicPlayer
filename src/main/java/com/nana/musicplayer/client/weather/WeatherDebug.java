@@ -26,9 +26,13 @@ public final class WeatherDebug {
         return label;
     }
 
-    /** 有调试覆盖值时优先使用它，否则使用真实采样结果。 */
+    /** 有调试覆盖值时优先使用它；昼夜不属于天气调试，仍沿用真实采样结果。 */
     public static WeatherReading choose(WeatherReading actual) {
         WeatherReading value = forced;
-        return value != null ? value : actual;
+        if (value == null) {
+            return actual;
+        }
+        return new WeatherReading(value.available(), value.raining(), value.thundering(),
+                value.precipitation(), actual.night());
     }
 }

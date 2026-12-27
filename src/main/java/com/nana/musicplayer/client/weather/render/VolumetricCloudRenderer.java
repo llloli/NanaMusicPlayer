@@ -19,10 +19,11 @@ import java.util.concurrent.atomic.AtomicBoolean;
 /**
  * 天气场景层的体积云渲染器。
  *
- * <p>使用一个 64³ 的周期性三维噪声纹理，在片元着色器里沿视线方向做 8 步体积积分：
- * R 通道是 Perlin/Value 风格的 fBM 云团大形，G 通道是 Worley 云泡，B 通道是高频边缘细节。
- * 积分过程中额外向主光方向采样密度并累积透射率，形成云顶受光、内部和底部偏暗的体积层次。
- * 全程直接在主画布上绘制，不抓取帧快照，也不创建离屏渲染目标。</p>
+ * <p>使用一个 64³ 的周期性三维噪声纹理，在片元着色器里沿视线方向做 12 步体积积分：
+ * R 通道是 Perlin/Value 风格的 fBM 云团大形，G 通道是 Worley 云泡，B 通道是高频边缘细节，
+ * 细节同时反向侵蚀边缘。积分过程中额外向主光方向采样密度并累积透射率，配合纯白受光色、
+ * 浅蓝灰背光色和薄边缘散射高光，形成接近真实积云的明暗体积层次；夜晚会切换到更亮的
+ * 银蓝灰色月光云，避免压成黑团。全程直接在主画布上绘制，不抓取帧快照，也不创建离屏渲染目标。</p>
  */
 public final class VolumetricCloudRenderer {
     private static final ResourceLocation SHADER_ID =
@@ -76,13 +77,14 @@ public final class VolumetricCloudRenderer {
      * @param overcastWeight 阴天厚云通道
      * @param snowMix        阴云中属于降雪的白色混合比例（0..1）
      * @param lightningFlash 落雷闪光强度（0..1）
+     * @param night          夜晚程度（0..1）；只让晴天云在夜晚变暗、变蓝
      * @param time           云的累计时间（秒）
      * @param wind           当前风权重（0..1）
      * @param offsetX/Y/Z    本次打开界面时随机选定的云场相位
      */
     public static void render(Canvas canvas, float x, float y, float width, float height,
                               float time, float clearWeight, float overcastWeight,
-                              float snowMix, float lightningFlash, float wind,
+                              float snowMix, float lightningFlash, float night, float wind,
                               float offsetX, float offsetY, float offsetZ) {
         if (clearWeight <= 0.001f && overcastWeight <= 0.001f) {
             return;
@@ -105,6 +107,7 @@ public final class VolumetricCloudRenderer {
             instance.safeGetUniform("OvercastWeight").set(overcastWeight);
             instance.safeGetUniform("SnowMix").set(snowMix);
             instance.safeGetUniform("LightningFlash").set(lightningFlash);
+            instance.safeGetUniform("Night").set(night);
             instance.safeGetUniform("CloudAspect").set(aspect);
             instance.safeGetUniform("Wind").set(wind);
             instance.safeGetUniform("CloudOffset").set(offsetX, offsetY, offsetZ);

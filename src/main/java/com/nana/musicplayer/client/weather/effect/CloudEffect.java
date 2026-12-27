@@ -12,8 +12,9 @@ import java.util.concurrent.ThreadLocalRandom;
  * 体积云效果。
  *
  * <p>云层使用片元着色器在三维噪声纹理中做体积积分，随机铺满整个窗口。晴天薄云和阴天厚云
- * 仍由天气通道的权重交叉淡化；云的颜色、覆盖度、厚度和动画都由
- * {@link VolumetricCloudRenderer} 使用当前权重计算，不再维护二维云粒子。</p>
+ * 仍由天气通道的权重交叉淡化；晴天使用暖白受光和冷蓝灰阴影的体积云配色，阴雨雪云保持各自
+ * 调色板，夜晚晴天再压成较亮的银蓝灰色月光云。云的颜色、覆盖度、厚度和动画都由
+ * {@link VolumetricCloudRenderer} 使用当前权重与昼夜程度计算，不再维护二维云粒子。</p>
  */
 public final class CloudEffect implements WeatherEffect {
     private final float offsetX;
@@ -56,7 +57,8 @@ public final class CloudEffect implements WeatherEffect {
         float snowMix = overcast <= 0.001f ? 0f : channels.snowWeight() / overcast;
         snowMix = Math.max(0f, Math.min(1f, snowMix));
         VolumetricCloudRenderer.render(canvas, 0f, 0f, width, height,
-                time, clear, overcast, snowMix, engine.lightning().flash(), channels.windWeight(),
+                time, clear, overcast, snowMix, engine.lightning().flash(),
+                channels.nightFactor(), channels.windWeight(),
                 offsetX, offsetY, offsetZ);
     }
 }

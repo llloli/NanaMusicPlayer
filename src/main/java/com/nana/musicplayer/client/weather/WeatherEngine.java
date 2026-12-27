@@ -3,6 +3,7 @@ package com.nana.musicplayer.client.weather;
 import com.nana.musicplayer.client.weather.effect.CloudEffect;
 import com.nana.musicplayer.client.weather.effect.LightningEffect;
 import com.nana.musicplayer.client.weather.effect.PrecipitationEffect;
+import com.nana.musicplayer.client.weather.effect.SunFlareEffect;
 import com.nana.musicplayer.client.weather.effect.WaterFilmEffect;
 import com.nana.musicplayer.client.weather.render.WeatherRenderer;
 import io.github.ssbaxys.lumina.render.Canvas;
@@ -34,6 +35,7 @@ public final class WeatherEngine {
 
     public WeatherEngine() {
         effects.add(new CloudEffect());
+        effects.add(new SunFlareEffect());
         effects.add(new PrecipitationEffect("rain", WeatherParticleKind.RAIN));
         effects.add(new PrecipitationEffect("snow", WeatherParticleKind.SNOW));
         effects.add(new WaterFilmEffect());
@@ -124,7 +126,7 @@ public final class WeatherEngine {
         return height;
     }
 
-    /** 场景层当前是否有可绘制内容（云、压暗、底边积雪、落雷；都在主界面之下）。 */
+    /** 场景层当前是否有可绘制内容（云、晴天白天太阳星芒/日晕和镜头光晕、压暗、底边积雪、落雷；都在主界面之下）。 */
     public boolean hasSceneContent() {
         WeatherChannels c = channels;
         return c.clearCloudWeight() > 0.001f
