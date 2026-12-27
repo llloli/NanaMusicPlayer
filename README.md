@@ -10,6 +10,8 @@ Minecraft 1.21.1 的 NeoForge 音乐播放器模组。它在游戏内直接连�
 
 所有 QQ 音乐请求都由模组内的 Java 代码直接完成，不需要本地 Python 服务或额外 API 进程。
 
+问题反馈Q群:1079119453
+
 **当前版本：1.0.0**  
 **作者：[奈奈白花](https://github.com/llloli)**
 
