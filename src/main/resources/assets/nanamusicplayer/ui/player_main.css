@@ -151,7 +151,7 @@
   align-items: center;
   margin: 1px 0px 2px 12px;
   padding: 1px 0px 1px 5px;
-  border-radius: 6px;
+  border-radius: 7px;
   border-width: 0px;
   background: rgba(255, 255, 255, 0.3);
   glass-rim: 0.8px;
@@ -468,10 +468,13 @@
   height: 64px;
   padding: 7px;
   gap: 4px;
+  border-width: 0px;
+  background: rgba(255, 255, 255, 0.1);
+  glass-rim: 0.8px;
+  backdrop-filter: blur(3px);
   align-items: center;
   justify-content: center;
-  background: #ffffff;
-  border-radius: 5px;
+  border-radius: 6px;
   box-shadow: 0 0px 5px rgba(0, 0, 0, 0.14);
 }
 

@@ -1,6 +1,7 @@
 package com.nana.musicplayer.client;
 
 import com.nana.musicplayer.NanaMusicPlayer;
+import com.nana.musicplayer.music.Prefetcher;
 import com.nana.musicplayer.client.ui.LayoutBoundsGate;
 import com.nana.musicplayer.client.ui.PlayerScreen;
 import com.nana.musicplayer.client.ui.PlayerWindow;
@@ -97,6 +98,10 @@ public final class ClientEvents {
                 com.nana.musicplayer.music.MusicLibrary.get().controller()
                         .maybePrefetchQueue();
             }
+            // 当前歌曲接近结束时预加载下一首；不依赖播放器窗口或世界是否打开。
+            Prefetcher.tick();
+            // 定期校验登录凭证；过期时尝试续期，续期失败才真正退出登录。
+            PlayerWindow.verifyStoredLogin();
             // 积雪不随主界面关闭而清零；雪停后的融雪在客户端 tick 里持续推进。
             com.nana.musicplayer.client.weather.SnowCover.get().tick();
         }

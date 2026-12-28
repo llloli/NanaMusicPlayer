@@ -44,8 +44,12 @@ public final class PlaybackController {
     private SongInfo override;
     /** 当前 override 来自房间同步；用于在单曲结束后恢复房主自己的原队列。 */
     private boolean remoteOverride;
-    /** 最近一次实际开始播放的曲目；用于封面取色变化。 */
+    /** 最近一次实际开始播放的曲目；用于 UI 校验、封面取色变化。 */
     private volatile SongInfo startedSong;
+    /** 最近一次成功播放时的队列状态；手动选歌失败时用于回到上一首正常播放的歌曲。 */
+    private int lastSuccessPosition = -1;
+    private SongInfo lastSuccessOverride;
+    private boolean lastSuccessRemoteOverride;
     /** 每次真正开始播放递增；房间广播用它区分“同一首歌重新播放”和同一播放的重复回调。 */
     private final java.util.concurrent.atomic.AtomicLong playbackGeneration =
             new java.util.concurrent.atomic.AtomicLong();
@@ -742,6 +746,9 @@ public final class PlaybackController {
     public void onPlaySuccess() {
         consecutiveFailures = 0;
         startedSong = currentSong();
+        lastSuccessPosition = position;
+        lastSuccessOverride = override;
+        lastSuccessRemoteOverride = remoteOverride;
         playbackGeneration.incrementAndGet();
     }
 
@@ -755,14 +762,19 @@ public final class PlaybackController {
         return playbackGeneration.get();
     }
 
-    /** 获取/下载歌曲失败时调用；沿当前切换方向继续跳过。 */
+    /** 获取/下载歌曲失败时调用；手动选歌失败回到上一首，自动续播失败继续跳过。 */
     public void onPlayFailed() {
         if (roomListener) {
             return;
         }
         consecutiveFailures++;
+        if (!autoAdvance) {
+            restoreLastSuccessful();
+            return;
+        }
         if (order.isEmpty() || consecutiveFailures >= 3) {
             NanaMusicPlayer.LOGGER.warn("[music] too many consecutive playback failures, stopping auto-advance");
+            restoreLastSuccessful();
             return;
         }
         if (backward) {
@@ -770,6 +782,52 @@ public final class PlaybackController {
         } else {
             next();
         }
+    }
+
+    /**
+     * 选歌失败时恢复到最近一次成功开始播放的歌曲。
+     * 如果当前队列已经切换、上一首不在队列中，则用 override 保留上一首成功歌曲，
+     * 使播放栏、封面和高亮不会停留在失败曲目上。
+     */
+    private void restoreLastSuccessful() {
+        if (startedSong == null) {
+            position = -1;
+            override = null;
+            remoteOverride = false;
+            return;
+        }
+        if (lastSuccessOverride != null) {
+            override = lastSuccessOverride;
+            remoteOverride = lastSuccessRemoteOverride;
+            position = lastSuccessPosition;
+            return;
+        }
+        int found = -1;
+        if (lastSuccessPosition >= 0 && lastSuccessPosition < order.size()) {
+            SongInfo candidate = songs.get(order.get(lastSuccessPosition));
+            if (candidate != null && candidate.mid().equals(startedSong.mid())) {
+                found = lastSuccessPosition;
+            }
+        }
+        if (found < 0) {
+            for (int i = 0; i < order.size(); i++) {
+                SongInfo candidate = songs.get(order.get(i));
+                if (candidate != null && candidate.mid().equals(startedSong.mid())) {
+                    found = i;
+                    break;
+                }
+            }
+        }
+        if (found >= 0) {
+            override = null;
+            remoteOverride = false;
+            position = found;
+            return;
+        }
+        // 上一首成功歌曲来自其他队列：临时用 override 显示它，避免显示失败曲目。
+        override = startedSong;
+        remoteOverride = false;
+        position = -1;
     }
 
     public String currentPlaylistId() {

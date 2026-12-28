@@ -32,6 +32,7 @@ import io.github.ssbaxys.lumina.widget.Icon;
 import io.github.ssbaxys.lumina.widget.Label;
 import io.github.ssbaxys.lumina.widget.ScrollPanel;
 import io.github.ssbaxys.lumina.widget.Spinner;
+import io.github.ssbaxys.lumina.widget.Tooltip;
 import net.minecraft.client.Minecraft;
 import net.neoforged.neoforge.network.PacketDistributor;
 
@@ -141,14 +142,14 @@ public final class PlayerWindow {
             if (!library.isCurrentPlayRequest(requestId)) {
                 return;
             }
-            nowSong = song;
+            // 加载中不替换播放栏：只有真正成功开始播放后才更新标题和封面，
+            // 失败时自然保持上一首正常播放的歌曲。
             nowLoading = true;
         }));
         library.setOnSongReady((requestId, song) -> Minecraft.getInstance().execute(() -> {
             if (!library.isCurrentPlayRequest(requestId)) {
                 return;
             }
-            nowSong = song;
             nowLoading = false;
             refreshRecentPlaylistCover(song);
             // 被动切歌（房间同步）也必须刷新列表行的播放高亮。
@@ -192,6 +193,8 @@ public final class PlayerWindow {
                 if (library.isCurrentPlayRequest(failure.requestId())) {
                     nowLoading = false;
                     RoomPlaybackSync.clearApplying();
+                    restoreSongSelection();
+                    SearchPanel.restoreSelection();
                 }
                 if (failure.showMessage()) {
                     // 自动切歌时失败歌曲可能已经开始加载下一首；失败消息仍然保留。
@@ -210,7 +213,6 @@ public final class PlayerWindow {
 
     /** 进房/退房切换播放队列后，让播放栏立即显示新队列当前歌曲而不是旧本地歌曲。 */
     public static void onRoomPlaybackContextChanged() {
-        nowSong = MusicLibrary.get().controller().currentSong();
         nowLoading = false;
         shownPlayingMid = null;
         shownSongMid = null;
@@ -414,7 +416,6 @@ public final class PlayerWindow {
     private static String shownSongMid;
     private static String shownCoverMid;
     private static float shownCoverWidth;
-    private static SongInfo nowSong;
     private static boolean nowLoading;
     private static Boolean shownLoading;
     /** 播放栏“加载中”占位的 Lumina 点状动画。 */
@@ -500,6 +501,19 @@ public final class PlayerWindow {
         }
         if (discoverList != null) {
             discoverList.select(-1);
+        }
+    }
+
+    /**
+     * 把歌曲列表的选中行恢复为最近一次成功播放的歌曲；没有成功播放记录时清除。
+     * 用于选歌失败或被拦截时，避免失败行残留为“当前播放”高亮。
+     */
+    static void restoreSongSelection() {
+        SongInfo started = MusicLibrary.get().controller().startedSong();
+        if (songList != null) {
+            int index = started == null ? -1 : SONGS.indexOf(started);
+            songList.select(index);
+            songList.refresh();
         }
     }
 
@@ -705,7 +719,7 @@ public final class PlayerWindow {
             }
         }
         if (songHighlight != null) {
-            SongInfo playingSong = MusicLibrary.get().controller().currentSong();
+            SongInfo playingSong = MusicLibrary.get().controller().startedSong();
             songHighlight.index(playingSong == null ? -1 : SONGS.indexOf(playingSong));
         }
         SearchPanel.tickHighlight();
@@ -758,6 +772,7 @@ public final class PlayerWindow {
                 refreshMessageList();
             }
         }
+        tickMessageTooltip();
         tickDiscover();
         if (SETTINGS_OPEN.peek() && SETTINGS_LOG.peek()
                 && System.currentTimeMillis() - lastLogRefresh > 1000L) {
@@ -859,26 +874,19 @@ public final class PlayerWindow {
             shownMuted = muted;
             setControlIcon("btn-volume", muted ? ICON_VOLUME_MUTE : ICON_VOLUME, 10f);
         }
-        SongInfo song = nowSong;
-        if (song == null) {
-            song = MusicLibrary.get().controller().currentSong();
-        }
+        // 播放栏只显示最近一次真正成功开始播放的歌曲，不显示下载中或失败的选择。
+        SongInfo song = MusicLibrary.get().controller().startedSong();
         String playingMid = playingMid();
         if (shownPlayingMid == null || !shownPlayingMid.equals(playingMid)) {
             shownPlayingMid = playingMid;
             if (songList != null) {
-                // 让列表选中项保持为正在播放的行，避免旧的灰色高亮
-                // 停留在别的行。
-                SongInfo current = MusicLibrary.get().controller().currentSong();
+                // 让列表选中项保持为最近一次成功播放的行，避免失败/加载中的行
+                // 残留为“当前播放”高亮。
+                SongInfo current = MusicLibrary.get().controller().startedSong();
                 int index = current == null ? -1 : SONGS.indexOf(current);
-                if (index >= 0) {
-                    songList.select(index);
-                }
+                songList.select(index);
                 songList.refresh();
             }
-        }
-        if (song == null) {
-            song = MusicLibrary.get().controller().currentSong();
         }
         boolean loading = nowLoading;
         String mid = song == null ? "" : song.mid();
@@ -1021,7 +1029,7 @@ public final class PlayerWindow {
     }
 
     private static String playingMid() {
-        SongInfo current = MusicLibrary.get().controller().currentSong();
+        SongInfo current = MusicLibrary.get().controller().startedSong();
         return current == null ? "" : current.mid();
     }
 
@@ -1198,6 +1206,12 @@ public final class PlayerWindow {
     private static long shareMenuLeaveAt;
     private static long lastLogRefresh;
     private static final long VIP_TTL_MS = 300_000L;   // 5 分钟
+    /** 保存的登录凭证多久校验一次；失效时自动尝试 refresh token 续期。 */
+    private static final long LOGIN_CHECK_TTL_MS = 300_000L;
+    private static long lastLoginCheckAt;
+    private static boolean loginChecking;
+    /** 登录/退出时递增，用于丢弃旧的登录校验回调。 */
+    private static int loginEpoch;
     private static float cachedTimeSlot = -1f;
     private static final float LOG_FONT_SCALE = 0.62f;
     private static final int LOG_LINES = 15;
@@ -1211,6 +1225,8 @@ public final class PlayerWindow {
     /** 消息通知页的列表与消息版本。 */
     private static MessageListView messageList;
     private static int shownMessageVersion = -1;
+    /** 通知按钮的悬浮提示；文本随消息和未读数量更新。 */
+    private static Tooltip messageTooltip;
     // 跨窗口关闭记忆：选中的歌单和两个列表的滚动偏移。
     private static int rememberedPlaylist = -1;
     private static boolean pendingScrollRestore;
@@ -1260,7 +1276,7 @@ public final class PlayerWindow {
 
     /** 让当前可见的列表滚动到正在播放的行。 */
     public static void jumpToPlaying() {
-        SongInfo current = MusicLibrary.get().controller().currentSong();
+        SongInfo current = MusicLibrary.get().controller().startedSong();
         if (current == null) {
             Toast.show("当前没有播放中的歌曲哦");
             return;
@@ -1318,6 +1334,57 @@ public final class PlayerWindow {
 
     public static Signal<Boolean> loggedInSignal() {
         return LOGGED_IN;
+    }
+
+    /**
+     * 定期校验保存的 QQ 音乐登录凭证。凭证失效时先尝试用 refresh token 续期，
+     * 续期失败才退出登录并提示重新登录，避免界面一直显示“已登录”但接口已经没有权限。
+     */
+    public static void verifyStoredLogin() {
+        if (!loggedIn() || loginChecking) {
+            return;
+        }
+        long now = System.currentTimeMillis();
+        if (lastLoginCheckAt > 0L && now - lastLoginCheckAt < LOGIN_CHECK_TTL_MS) {
+            return;
+        }
+        loginChecking = true;
+        lastLoginCheckAt = now;
+        int epoch = loginEpoch;
+        MusicLibrary library = MusicLibrary.get();
+        boolean[] refreshed = {false};
+        library.checkLoginValid()
+                .thenCompose(valid -> {
+                    if (valid) {
+                        return CompletableFuture.completedFuture(Boolean.TRUE);
+                    }
+                    NanaMusicPlayer.LOGGER.info("[music] stored login invalid, trying to refresh");
+                    return library.refreshLogin().thenApply(ok -> {
+                        refreshed[0] = Boolean.TRUE.equals(ok);
+                        return ok;
+                    });
+                })
+                .whenComplete((valid, error) -> Minecraft.getInstance().execute(() -> {
+                    if (epoch != loginEpoch) {
+                        return;
+                    }
+                    loginChecking = false;
+                    if (error != null) {
+                        NanaMusicPlayer.LOGGER.warn("[music] login validation failed: {}",
+                                error.getMessage());
+                        return;
+                    }
+                    if (Boolean.TRUE.equals(valid)) {
+                        if (refreshed[0]) {
+                            NanaMusicPlayer.LOGGER.info("[music] stored login refreshed");
+                            library.invalidateVipCache();
+                            updateProfile();
+                        }
+                        return;
+                    }
+                    NanaMusicPlayer.LOGGER.warn("[music] stored login is invalid and cannot be refreshed");
+                    logoutBecauseExpired();
+                }));
     }
 
     /** 显示会员等级徽标：VIP / STAR / SVIP。 */
@@ -3187,6 +3254,9 @@ public final class PlayerWindow {
 
     /** 通过公共逻辑退出登录，然后重新加载 Lumina 列表。 */
     public static void logoutAndRefresh() {
+        loginEpoch++;
+        loginChecking = false;
+        lastLoginCheckAt = 0L;
         com.nana.musicplayer.music.LoginStore.clear();
         var library = MusicLibrary.get();
         if (library.source() instanceof com.nana.musicplayer.music.HttpMusicSource http) {
@@ -3420,6 +3490,9 @@ public final class PlayerWindow {
 
     /** 两种登录流程共用的收尾逻辑。 */
     private static void afterLogin() {
+        loginEpoch++;
+        loginChecking = false;
+        lastLoginCheckAt = System.currentTimeMillis();
         MusicLibrary library = MusicLibrary.get();
         var saved = com.nana.musicplayer.music.LoginStore.load();
         if (saved != null && saved.uin() != null && !saved.uin().isBlank()) {
@@ -4089,7 +4162,9 @@ public final class PlayerWindow {
         tooltip("search-button", "搜索");
         tooltip("main-button", "主页");
         tooltip("room-button", "音乐房间");
-        tooltip("message-button", "通知");
+        UiElement messageButton = find("message-button");
+        messageTooltip = messageButton == null ? null
+                : HoverTip.install(messageButton, MessageCenter.tooltipText());
         tooltip("message-clear", "清空消息");
         tooltip("hamburger-button", "菜单");
 
@@ -4113,6 +4188,17 @@ public final class PlayerWindow {
         tooltip("","");
         tooltip("background-clear", "清除背景");
         tooltip("background-pick", "选择背景图片");
+    }
+
+    /** 刷新通知按钮悬浮文本：有未读显示数量，没有未读显示空状态。 */
+    private static void tickMessageTooltip() {
+        if (messageTooltip == null) {
+            return;
+        }
+        String text = MessageCenter.tooltipText();
+        if (!text.equals(messageTooltip.text())) {
+            messageTooltip.text(text);
+        }
     }
 
     private static void tooltip(String id, String text) {
@@ -4245,7 +4331,7 @@ public final class PlayerWindow {
         }
 
         if (discoverHighlight != null) {
-            SongInfo playing = controller.currentSong();
+            SongInfo playing = controller.startedSong();
             int current = onDiscover && playing != null
                     ? DISCOVER_SONGS.indexOf(playing) : -1;
             discoverHighlight.index(current);
@@ -4460,7 +4546,8 @@ public final class PlayerWindow {
     private static void refreshQueueList() {
         var controller = MusicLibrary.get().controller();
         List<SongInfo> queue = controller.queue();
-        setText("queue-title", "正在播放·" + queueSourceName(controller));
+        String sourceName = queueSourceName(controller);
+        setText("queue-title", sourceName.isEmpty() ? "正在播放" : "正在播放·" + sourceName);
         setText("queue-count", "共 " + queue.size() + " 首");
         if (queueList != null) {
             queueList.items(queue);
@@ -4469,32 +4556,10 @@ public final class PlayerWindow {
         shownQueueVersion = controller.queueVersion();
     }
 
-    /** 当前队列来源显示名；优先使用 PlaybackController 记录的名称。 */
+    /** 当前队列来源显示名；只返回明确的队列名称，没有名称时返回空字符串。 */
     private static String queueSourceName(com.nana.musicplayer.music.PlaybackController controller) {
         String source = controller.currentQueueSourceName();
-        if (source != null && !source.isBlank()) {
-            return source;
-        }
-        String id = controller.currentPlaylistId();
-        if (id == null || id.isBlank()) {
-            return "队列";
-        }
-        return switch (id) {
-            case "discover" -> "发现";
-            case "__room__" -> "房间歌曲";
-            case RecentSongs.PLAYLIST_ID -> RecentSongs.PLAYLIST_NAME;
-            case MusicLibrary.LIKE_PLAYLIST_ID -> MusicLibrary.LIKE_PLAYLIST_NAME;
-            case MusicLibrary.MILLION_PLAYLIST_ID -> MusicLibrary.MILLION_PLAYLIST_NAME;
-            case MusicLibrary.DAILY30_PLAYLIST_ID -> MusicLibrary.DAILY30_PLAYLIST_NAME;
-            default -> {
-                for (PlaylistInfo playlist : PLAYLISTS) {
-                    if (id.equals(playlist.id())) {
-                        yield playlist.name();
-                    }
-                }
-                yield "队列";
-            }
-        };
+        return source == null ? "" : source.strip();
     }
 
     /**
@@ -4889,10 +4954,12 @@ public final class PlayerWindow {
     private static void playSong(SongInfo song) {
         int index = SONGS.indexOf(song);
         if (index < 0) {
+            restoreSongSelection();
             return;
         }
         if (clickedLike(song, songList, index)) {
             toggleLike(song);
+            restoreSongSelection();
             return;
         }
         if (clickedMore(song, songList, index)) {
@@ -4900,24 +4967,29 @@ public final class PlayerWindow {
             if (ui != null) {
                 openSongMenu(ui.mouseX(), ui.mouseY(), song, currentPlaylist());
             }
+            restoreSongSelection();
             return;
         }
         Boolean playable = com.nana.musicplayer.music.PlayableCache.get(song.mid());
         if (Boolean.FALSE.equals(playable)) {
             Toast.show("这首歌暂时无法播放");
+            restoreSongSelection();
             return;
         }
         if (song.vipOnly() && !loggedIn()) {
             Toast.show("需要VIP哦");
+            restoreSongSelection();
             return;
         }
         if (MusicRoomPanel.isMember() && !MusicRoomPanel.isMyRoomHost() && !queueIsRoom) {
             Toast.show("房间内请使用房间歌曲列表播放");
+            restoreSongSelection();
             return;
         }
         if (MusicRoomPanel.isMember() && !MusicRoomPanel.can(
                 com.nana.musicplayer.network.Payloads.PlaybackAction.PLAY)) {
             Toast.show("你没有播放的权限");
+            restoreSongSelection();
             return;
         }
         var controller = MusicLibrary.get().controller();

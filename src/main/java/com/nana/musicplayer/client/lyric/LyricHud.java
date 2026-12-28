@@ -469,6 +469,10 @@ public final class LyricHud {
         int baseColor = coverPalette.base();
         int progressColor = coverPalette.progress();
         int lyricColor = baseColor;
+        // 外发光/泛光使用进度色：普通调色板二者相同；灰阶调色板的底色是浅灰、
+        // 进度色是深灰，若仍用浅灰发光，未唱部分和发光颜色接近，会看起来只有
+        // 高亮行唱完、切到下一行时泛光才突然出现。这里与切句快照使用的sungColor保持一致。
+        int glowColor = progressColor;
         // 正文前预览统一显示底色；普通调色板的底色与进度色相同，不受影响，
         // 灰阶等双色方案在预览阶段不会提前出现深色进度。
         int sungColor = 0xFF000000 | (plainIntro ? baseColor : progressColor);
@@ -676,7 +680,7 @@ public final class LyricHud {
             fragmentSungSnapshot = sungColor;
             fragmentUnsungSnapshot = unsungColor;
             fragmentTranslationSnapshot = translationColor;
-            fragmentGlowColor = lyricColor;
+            fragmentGlowColor = glowColor;
             fragmentGlowRadius = MusicPlayerConfig.lyricGlowRadius();
             fragmentGlowStrength = MusicPlayerConfig.lyricGlowStrength();
             fragmentOutlineWidth = MusicPlayerConfig.lyricOutlineWidth()
@@ -742,7 +746,7 @@ public final class LyricHud {
                         0xFFFFFFFF, glowUnsung, glyphMotion, rowBase, 0f, 0f, 0f);
                 rowBase += row.length();
             }
-            LyricGlowRenderer.end(graphics, lyricColor,
+            LyricGlowRenderer.end(graphics, glowColor,
                     Math.round(MusicPlayerConfig.lyricGlowRadius()),
                     MusicPlayerConfig.lyricGlowStrength());
         }

@@ -949,10 +949,12 @@ final class SearchPanel {
         List<SongInfo> source = currentSongs();
         int index = source.indexOf(song);
         if (index < 0) {
+            restoreSelection();
             return;
         }
         if (PlayerWindow.clickedLike(song, songList, index)) {
             PlayerWindow.toggleLike(song);
+            restoreSelection();
             return;
         }
         PlaylistInfo sourcePlaylist = detail == Detail.PLAYLIST ? viewingPlaylist : null;
@@ -961,19 +963,23 @@ final class SearchPanel {
             if (ui != null) {
                 PlayerWindow.openSongMenu(ui.mouseX(), ui.mouseY(), song, sourcePlaylist);
             }
+            restoreSelection();
             return;
         }
         if (MusicRoomPanel.isMember() && !MusicRoomPanel.isMyRoomHost()) {
             Toast.show("房间内请使用房间歌曲列表播放");
+            restoreSelection();
             return;
         }
         Boolean playable = com.nana.musicplayer.music.PlayableCache.get(song.mid());
         if (Boolean.FALSE.equals(playable)) {
             Toast.show("这首歌暂时无法播放");
+            restoreSelection();
             return;
         }
         if (song.vipOnly() && !PlayerWindow.loggedIn()) {
             Toast.show("需要VIP哦");
+            restoreSelection();
             return;
         }
         if (detail == Detail.NONE) {
@@ -1386,14 +1392,25 @@ final class SearchPanel {
         }
     }
 
-    /** 每帧：同步歌曲列表里正在播放的行。 */
+    /** 每帧：同步歌曲列表里最近一次成功播放的行。 */
     static void tickHighlight() {
         if (songHighlight == null || !SEARCH_MODE.peek()) {
             return;
         }
-        SongInfo playing = MusicLibrary.get().controller().currentSong();
+        SongInfo playing = MusicLibrary.get().controller().startedSong();
         List<SongInfo> songs = currentSongs();
         songHighlight.index(playing == null ? -1 : songs.indexOf(playing));
+    }
+
+    /** 把搜索结果歌曲列表的选中行恢复到最近一次成功播放的歌曲；没有则清除。 */
+    static void restoreSelection() {
+        if (songList == null) {
+            return;
+        }
+        SongInfo started = MusicLibrary.get().controller().startedSong();
+        List<SongInfo> songs = currentSongs();
+        songList.select(started == null ? -1 : songs.indexOf(started));
+        songList.refresh();
     }
 
     /** 在搜索歌曲列表中定位播放中的歌曲；成功返回 true。 */
@@ -1401,7 +1418,7 @@ final class SearchPanel {
         if (!SEARCH_MODE.peek() || songList == null) {
             return false;
         }
-        SongInfo current = MusicLibrary.get().controller().currentSong();
+        SongInfo current = MusicLibrary.get().controller().startedSong();
         if (current == null) {
             return false;
         }

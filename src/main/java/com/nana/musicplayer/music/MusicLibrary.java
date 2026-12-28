@@ -10,6 +10,8 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * 在数据源、本地缓存和音频播放器之间做协调。
@@ -22,6 +24,7 @@ import java.util.concurrent.CompletableFuture;
  */
 public final class MusicLibrary {
     private static final Gson GSON = new Gson();
+    private static final Pattern HTTP_STATUS = Pattern.compile("HTTP\\s+(\\d{3})");
     private static final Type PLAYLIST_LIST = new TypeToken<List<PlaylistInfo>>() {
     }.getType();
     private static final Type SONG_LIST = new TypeToken<List<SongInfo>>() {
@@ -283,10 +286,10 @@ public final class MusicLibrary {
         // 始终从配置的音质开始。（QualityCache 过去会用来设定起始索引，
         // 导致一首曾在 128k 播放过的歌被永久固定在 128k，即使之后切到 HQ/SQ 也是如此。）
         try {
-            tryPlayLevel(song, levels, 0, cached, 1, requestId);
+            tryPlayLevel(song, levels, 0, cached, 1, requestId, null);
         } catch (Throwable error) {
             NanaMusicPlayer.LOGGER.warn("[music] failed to start download for {}", song.title(), error);
-            notifySongFailed(requestId, song, "播放请求失败");
+            notifySongFailed(requestId, song, playbackFailureReason(error, song));
         }
     }
 
@@ -300,7 +303,7 @@ public final class MusicLibrary {
             return false;
         }
         if (path == null || !java.nio.file.Files.isRegularFile(path)) {
-            notifySongFailed(requestId, song, "音频文件不可用");
+            notifySongFailed(requestId, song, "音频文件不可用（下载未完成或缓存文件已丢失）");
             return false;
         }
         // 下载线程和用户点击线程并发：启动音频线程前最后再确认一次请求代次，
@@ -311,7 +314,7 @@ public final class MusicLibrary {
         try {
             boolean started = player.play(path, song.durationSeconds(), error -> {
                 if (requestId == playRequestId.get()) {
-                    notifySongFailed(requestId, song, "音频播放失败");
+                    notifySongFailed(requestId, song, audioFailureReason(error));
                 }
             });
             if (!started) {
@@ -322,7 +325,7 @@ public final class MusicLibrary {
             }
         } catch (Throwable error) {
             NanaMusicPlayer.LOGGER.warn("[music] failed to start audio for {}", song.title(), error);
-            notifySongFailed(requestId, song, "音频启动失败");
+            notifySongFailed(requestId, song, "系统错误：" + causeSummary(error));
             return false;
         }
         try {
@@ -396,7 +399,7 @@ public final class MusicLibrary {
      * {@code requestId}，确保用户已经切到别的歌后，先前选择的歌曲不会再启动。
      */
     private void tryPlayLevel(SongInfo song, List<String> levels, int index, Path fallback,
-                              int retries, long requestId) {
+                              int retries, long requestId, Throwable lastFailure) {
         if (requestId != playRequestId.get()) {
             return;
         }
@@ -409,8 +412,10 @@ public final class MusicLibrary {
                 }
                 return;
             }
-            NanaMusicPlayer.LOGGER.warn("[music] no playable quality for {} ({})", song.title(), song.mid());
-            notifySongFailed(requestId, song, "没有可用的音频源");
+            String reason = playbackFailureReason(lastFailure, song);
+            NanaMusicPlayer.LOGGER.warn("[music] no playable quality for {} ({}): {}",
+                    song.title(), song.mid(), reason);
+            notifySongFailed(requestId, song, reason);
             if (controller.isAutoAdvance()) {
                 // 自动续播：跳过无法播放的曲目，避免卡住。
                 controller.onPlayFailed();
@@ -448,30 +453,199 @@ public final class MusicLibrary {
                                         song.mid(), retries);
                                 PlaybackDiagnostics.record("quality", song.mid(), "retry",
                                         type + ": " + message);
-                                tryPlayLevel(song, levels, index, fallback, retries - 1, requestId);
+                                tryPlayLevel(song, levels, index, fallback, retries - 1, requestId, error);
                                 return;
                             }
                             NanaMusicPlayer.LOGGER.info("[music] quality {} unavailable for {}, trying lower",
                                     type, song.mid());
                             PlaybackDiagnostics.record("quality", song.mid(), "fail",
                                     type + ": " + message);
-                            tryPlayLevel(song, levels, index + 1, fallback, retries, requestId);
+                            tryPlayLevel(song, levels, index + 1, fallback, retries, requestId, error);
                             return;
                         }
                         if (path == null) {
                             PlaybackDiagnostics.record("quality", song.mid(), "fail", type + ": empty path");
-                            tryPlayLevel(song, levels, index + 1, fallback, retries, requestId);
+                            tryPlayLevel(song, levels, index + 1, fallback, retries, requestId, lastFailure);
                             return;
                         }
                         startPlaybackFile(path, song, requestId, type, 0L);
                     } catch (Throwable unexpected) {
                         NanaMusicPlayer.LOGGER.warn("[music] playback chain error for {}",
                                 song.title(), unexpected);
-                        notifySongFailed(requestId, song, "播放处理异常");
+                        notifySongFailed(requestId, song, playbackFailureReason(unexpected, song));
                     }
                 });
     }
 
+    /**
+     * 把播放链路异常转换成用户可读的失败原因。
+     * 优先识别音乐接口业务码，再识别 HTTP 状态、网络连接和本地系统异常。
+     */
+    private String playbackFailureReason(Throwable failure, SongInfo song) {
+        if (failure == null) {
+            return "没有可用的音频源";
+        }
+        HttpMusicSource.ApiException api = findCause(failure, HttpMusicSource.ApiException.class);
+        if (api != null) {
+            return apiFailureReason(api, song);
+        }
+        String messages = errorMessages(failure);
+        String status = httpStatus(messages);
+        if (status != null) {
+            return httpFailureReason(status);
+        }
+        if (findCause(failure, java.net.http.HttpTimeoutException.class) != null) {
+            return "连接音乐服务器超时，请检查网络后重试";
+        }
+        if (findCause(failure, java.net.UnknownHostException.class) != null) {
+            return "无法解析音乐服务器地址，请检查网络或代理设置";
+        }
+        if (findCause(failure, java.net.ConnectException.class) != null
+                || findCause(failure, java.net.NoRouteToHostException.class) != null) {
+            return "无法连接音乐服务器，请检查网络";
+        }
+        if (findCause(failure, javax.net.ssl.SSLException.class) != null) {
+            return "无法与音乐服务器建立安全连接";
+        }
+        if (findCause(failure, java.io.IOException.class) != null) {
+            return "网络连接异常，请检查网络后重试";
+        }
+        if (messages.contains("empty audio url") || messages.contains("empty path")) {
+            return "没有获取到可用的音频地址";
+        }
+        if (messages.contains("not playable")) {
+            return "没有可用的音频源（可能无版权、需要会员或该音质不可用）";
+        }
+        if (messages.contains("Failed to download")) {
+            return "音频下载失败，请稍后重试";
+        }
+        return "系统错误：" + causeSummary(failure);
+    }
+
+    /** 音乐接口业务码对应的具体原因。 */
+    private String apiFailureReason(HttpMusicSource.ApiException api, SongInfo song) {
+        int code = api.code();
+        if (code == 104003) {
+            if (!loggedIn) {
+                return "未登录或登录已失效，无法播放需要权限的歌曲（错误码 104003）";
+            }
+            if (song != null && song.vipOnly()) {
+                return "登录已失效，或当前账号没有 VIP/绿钻播放权限（错误码 104003）";
+            }
+            return "登录已失效，或当前账号没有该歌曲的播放权限（错误码 104003）";
+        }
+        if (code == 104004) {
+            return "获取播放密钥失败，请稍后重试（错误码 104004）";
+        }
+        if (code == 104013) {
+            return "当前播放设备受限（错误码 104013）";
+        }
+        if (api.getMessage() != null && api.getMessage().contains("not playable")) {
+            return "没有可用的音频源（可能无版权、需要会员或该音质不可用）";
+        }
+        return "音乐接口返回错误（错误码 " + code + "）";
+    }
+
+    /** 音频线程/解码器错误对应的具体原因。 */
+    private static String audioFailureReason(Throwable failure) {
+        if (failure == null) {
+            return "系统音频播放错误";
+        }
+        if (findCause(failure, javax.sound.sampled.LineUnavailableException.class) != null) {
+            return "系统音频设备不可用（可能被其他程序占用或没有输出设备）";
+        }
+        if (findCause(failure, javax.sound.sampled.UnsupportedAudioFileException.class) != null) {
+            return "音频文件损坏或格式不受支持";
+        }
+        if (findCause(failure, java.io.IOException.class) != null) {
+            return "音频文件读取失败或文件已损坏";
+        }
+        return "系统音频播放错误：" + causeSummary(failure);
+    }
+
+    /** HTTP 状态码对应的原因。 */
+    private static String httpFailureReason(String status) {
+        int code;
+        try {
+            code = Integer.parseInt(status);
+        } catch (NumberFormatException ignored) {
+            return "音乐服务请求失败（HTTP " + status + "）";
+        }
+        if (code == 401 || code == 403) {
+            return "登录已失效，或没有访问音乐服务的权限（HTTP " + code + "）";
+        }
+        if (code == 404) {
+            return "请求的音频地址不存在（HTTP 404）";
+        }
+        if (code == 429) {
+            return "请求过于频繁，请稍后重试（HTTP 429）";
+        }
+        if (code >= 500) {
+            return "音乐服务暂时异常（HTTP " + code + "）";
+        }
+        return "音乐服务请求失败（HTTP " + code + "）";
+    }
+
+    private static String httpStatus(String messages) {
+        if (messages == null) {
+            return null;
+        }
+        Matcher matcher = HTTP_STATUS.matcher(messages);
+        return matcher.find() ? matcher.group(1) : null;
+    }
+
+    /** 按原因链顺序查找指定类型的异常，用于剥掉 CompletionException 等包装。 */
+    private static <T extends Throwable> T findCause(Throwable failure, Class<T> type) {
+        Throwable current = failure;
+        for (int depth = 0; current != null && depth < 16; depth++) {
+            if (type.isInstance(current)) {
+                return type.cast(current);
+            }
+            Throwable next = current.getCause();
+            if (next == current) {
+                break;
+            }
+            current = next;
+        }
+        return null;
+    }
+
+    private static String errorMessages(Throwable failure) {
+        StringBuilder messages = new StringBuilder();
+        Throwable current = failure;
+        for (int depth = 0; current != null && depth < 16; depth++) {
+            if (current.getMessage() != null) {
+                messages.append(current.getMessage()).append(' ');
+            }
+            Throwable next = current.getCause();
+            if (next == current) {
+                break;
+            }
+            current = next;
+        }
+        return messages.toString();
+    }
+
+    /** 未知错误只保留简短异常摘要，避免整条播放链路日志直接塞进消息卡片。 */
+    private static String causeSummary(Throwable failure) {
+        Throwable current = failure;
+        String summary = "";
+        for (int depth = 0; current != null && depth < 8; depth++) {
+            String message = current.getMessage();
+            summary = message == null || message.isBlank()
+                    ? current.getClass().getSimpleName()
+                    : current.getClass().getSimpleName() + ": " + message;
+            Throwable next = current.getCause();
+            if (next == current) {
+                break;
+            }
+            current = next;
+        }
+        if (summary.length() > 140) {
+            summary = summary.substring(0, 140) + "…";
+        }
+        return summary;
+    }
 
     private volatile boolean loggedIn;
 
@@ -673,6 +847,13 @@ public final class MusicLibrary {
     /** 用于即时显示的缓存 VIP 状态（从未检查时为 null）。 */
     public Boolean cachedVip() {
         return vipCache;
+    }
+
+    /** 登录凭证续期后清空会员缓存，让界面和房间状态重新探测。 */
+    public void invalidateVipCache() {
+        vipCache = null;
+        vipKindCache = "";
+        vipCheckedAt = 0L;
     }
 
     /** 在已加载的歌单缓存中查找歌曲（不发起网络请求）。 */
@@ -1049,7 +1230,7 @@ public final class MusicLibrary {
                         if (error != null || path == null) {
                             NanaMusicPlayer.LOGGER.warn("[room] failed to download synced track {}",
                                     song.title(), error);
-                            notifySongFailed(requestId, song, "房间歌曲下载失败");
+                            notifySongFailed(requestId, song, playbackFailureReason(error, song));
                             return;
                         }
                         if (startPlaybackFile(path, song, requestId, null, positionMs)) {
@@ -1059,7 +1240,7 @@ public final class MusicLibrary {
         } catch (Throwable error) {
             NanaMusicPlayer.LOGGER.warn("[room] failed to start synced playback for {}",
                     song.title(), error);
-            notifySongFailed(requestId, song, "房间歌曲播放失败");
+            notifySongFailed(requestId, song, playbackFailureReason(error, song));
         }
     }
 

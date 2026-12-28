@@ -20,7 +20,8 @@ import java.util.UUID;
 /**
  * 消息收件箱：内存列表 + 本地加密持久化。服务端通知、歌曲分享等来源调用对应
  * {@code addXxx} 方法，播放器里的「通知」页读取 {@link #messages()}；
- * {@link #hasNew()} 控制消息按钮的新消息图标。
+ * {@link #hasNew()} 控制消息按钮的新消息图标，{@link #unreadCount()} 和
+ * {@link #tooltipText()} 用于按钮的未读数量提示。
  *
  * <p>消息与未读状态写入 {@code cache/meta/messages.json}，经 {@link LocalCrypto}
  * 加密。消息只保存在本机，重启后仍然存在；清空时删除磁盘文件。</p>
@@ -104,6 +105,7 @@ public final class MessageCenter {
     private static final class State {
         List<Message> messages = new ArrayList<>();
         boolean hasNew;
+        int unread;
     }
 
     private static final Gson GSON = new Gson();
@@ -112,6 +114,8 @@ public final class MessageCenter {
     private static final Signal<Boolean> HAS_NEW = Signal.of(false);
     /** 最新的消息放在最前面。 */
     private static final List<Message> MESSAGES = new ArrayList<>();
+    /** 自上次打开消息页以来新增的消息数量。 */
+    private static int unread;
     /** 列表/数量变化版本号，供消息页在打开时判断是否需要重建列表。 */
     private static int version;
     private static boolean loaded;
@@ -127,6 +131,21 @@ public final class MessageCenter {
     public static synchronized int count() {
         ensureLoaded();
         return MESSAGES.size();
+    }
+
+    /** 当前未读消息数量；打开消息页后会清零。 */
+    public static synchronized int unreadCount() {
+        ensureLoaded();
+        return unread;
+    }
+
+    /** 「通知」按钮的悬浮文本：有未读显示数量，没有未读统一显示为空状态。 */
+    public static synchronized String tooltipText() {
+        ensureLoaded();
+        if (unread > 0) {
+            return unread + "条未读消息";
+        }
+        return "还没有消息呢";
     }
 
     public static synchronized int version() {
@@ -309,6 +328,7 @@ public final class MessageCenter {
         ensureLoaded();
         MESSAGES.add(0, message);
         version++;
+        unread++;
         HAS_NEW.set(true);
         saveLocked();
         return message.id();
@@ -317,10 +337,11 @@ public final class MessageCenter {
     /** 打开消息页时调用：图标恢复普通信封，并保存已读状态。 */
     public static synchronized void markRead() {
         ensureLoaded();
-        if (!HAS_NEW.peek()) {
+        if (!HAS_NEW.peek() && unread == 0) {
             return;
         }
         HAS_NEW.set(false);
+        unread = 0;
         if (!MESSAGES.isEmpty()) {
             saveLocked();
         }
@@ -332,6 +353,7 @@ public final class MessageCenter {
         MESSAGES.clear();
         version++;
         HAS_NEW.set(false);
+        unread = 0;
         try {
             Files.deleteIfExists(messagesFile());
         } catch (Exception error) {
@@ -374,9 +396,18 @@ public final class MessageCenter {
                 }
             }
             version++;
+            int loadedUnread = 0;
             if (state.hasNew && !MESSAGES.isEmpty()) {
+                // 旧版只保存 hasNew，没有未读数量；迁移时无法还原精确值，至少保留一条未读。
+                loadedUnread = state.unread > 0
+                        ? Math.min(state.unread, MESSAGES.size())
+                        : 1;
                 HAS_NEW.set(true);
             }
+            if (loadedUnread != state.unread || (state.hasNew && MESSAGES.isEmpty())) {
+                migrated = true;
+            }
+            unread = loadedUnread;
             if (migrated) {
                 saveLocked();
             }
@@ -516,6 +547,7 @@ public final class MessageCenter {
             State state = new State();
             state.messages = List.copyOf(MESSAGES);
             state.hasNew = HAS_NEW.peek();
+            state.unread = unread;
             if (!LocalCrypto.writePrivate(messagesFile(), GSON.toJson(state), CONTEXT)) {
                 NanaMusicPlayer.LOGGER.warn("[messages] failed to persist messages");
             }

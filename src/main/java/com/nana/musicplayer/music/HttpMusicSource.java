@@ -634,7 +634,10 @@ public final class HttpMusicSource implements MusicSource {
             } else if (identity != null && num(identity, "vip") > 0) {
                 kind = "vip";
             }
-            NanaMusicPlayer.LOGGER.info("[music] vip probe: {}", kind.isEmpty() ? "none" : kind);
+            int code = num(req0, "code");
+            String message = req0.has("msg") ? req0.get("msg").getAsString() : "";
+            NanaMusicPlayer.LOGGER.info("[music] vip probe: {} (code={}, msg={})",
+                    kind.isEmpty() ? "none" : kind, code, message);
             return kind;
         }).exceptionally(error -> "");
     }
@@ -1243,6 +1246,8 @@ public final class HttpMusicSource implements MusicSource {
             JsonObject data = req0.has("data") ? req0.getAsJsonObject("data") : req0;
             // 直连响应的播放信息在 data.midurlinfo[]（不是 data[mid]）。
             JsonArray infos = arr(data, "midurlinfo");
+            int lastResult = -1;
+            String lastErrtype = "";
             if (infos != null) {
                 for (JsonElement element : infos) {
                     if (!element.isJsonObject()) {
@@ -1252,17 +1257,31 @@ public final class HttpMusicSource implements MusicSource {
                     if (!songMid.equals(str(item, "songmid"))) {
                         continue;
                     }
+                    int result = num(item, "result");
+                    String errtype = str(item, "errtype");
                     String purl = str(item, "purl");
                     if (!purl.isBlank()) {
                         return purl.startsWith("http")
                                 ? purl : "https://isure.stream.qqmusic.qq.com/" + purl;
                     }
+                    lastResult = result;
+                    lastErrtype = errtype;
                     NanaMusicPlayer.LOGGER.warn("[api] vkey empty purl mid={} result={} errtype={}",
-                            songMid, num(item, "result"), str(item, "errtype"));
+                            songMid, result, errtype);
                 }
             }
             String message = req0.has("msg") ? req0.get("msg").getAsString() : "";
-            throw new ApiException(-1, "song " + songMid + " not playable (" + message + ")");
+            StringBuilder detail = new StringBuilder("song ").append(songMid)
+                    .append(" not playable (result=").append(lastResult);
+            if (!lastErrtype.isBlank()) {
+                detail.append(", errtype=").append(lastErrtype);
+            }
+            if (!message.isBlank()) {
+                detail.append(", ").append(message);
+            }
+            detail.append(')');
+            // 把业务结果码带给上层，播放失败消息才能区分无权限、设备受限、VKey 失败等原因。
+            throw new ApiException(lastResult > 0 ? lastResult : -1, detail.toString());
         });
     }
 
