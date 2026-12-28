@@ -11,10 +11,12 @@ import java.util.concurrent.ThreadLocalRandom;
 /**
  * 体积云效果。
  *
- * <p>云层使用片元着色器在三维噪声纹理中做体积积分，随机铺满整个窗口。晴天薄云和阴天厚云
- * 仍由天气通道的权重交叉淡化；晴天使用暖白受光和冷蓝灰阴影的体积云配色，阴雨雪云保持各自
- * 调色板，夜晚晴天再压成较亮的银蓝灰色月光云。云的颜色、覆盖度、厚度和动画都由
- * {@link VolumetricCloudRenderer} 使用当前权重与昼夜程度计算，不再维护二维云粒子。</p>
+ * <p>云层使用片元着色器，从云底下方仰视水平云层，对四通道三维噪声密度场做有厚度的 raymarching：Perlin 梯度 fBm 提供
+ * 云团大形，Worley 云泡和额外 3D Worley 提供蓬松结构与内部空洞，高频梯度噪声负责细节和
+ * 边缘侵蚀；沿太阳方向做多步自阴影，并用 Henyey-Greenstein 前向散射和薄边银光模拟逆光云缘。
+ * 风场由整体风向、局部旋转摆动、不同尺度的不同移速和缓慢的覆盖率变化共同驱动。晴天薄云和
+ * 阴天厚云仍由天气通道的权重交叉淡化；夜晚晴天会切换到较亮的银蓝灰色月光云。颜色、覆盖度、
+ * 厚度和动画都由 {@link VolumetricCloudRenderer} 使用当前权重与昼夜程度计算，不再维护二维云粒子。</p>
  */
 public final class CloudEffect implements WeatherEffect {
     private final float offsetX;

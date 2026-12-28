@@ -19,11 +19,12 @@ import java.util.concurrent.atomic.AtomicBoolean;
 /**
  * 天气场景层的体积云渲染器。
  *
- * <p>使用一个 64³ 的周期性三维噪声纹理，在片元着色器里沿视线方向做 12 步体积积分：
- * R 通道是 Perlin/Value 风格的 fBM 云团大形，G 通道是 Worley 云泡，B 通道是高频边缘细节，
- * 细节同时反向侵蚀边缘。积分过程中额外向主光方向采样密度并累积透射率，配合纯白受光色、
- * 浅蓝灰背光色和薄边缘散射高光，形成接近真实积云的明暗体积层次；夜晚会切换到更亮的
- * 银蓝灰色月光云，避免压成黑团。全程直接在主画布上绘制，不抓取帧快照，也不创建离屏渲染目标。</p>
+ * <p>使用一个 64³ 的周期性三维噪声纹理，在片元着色器里从云底下方仰视水平云层，
+ * 用带轻微透视的摄像机射线穿过有厚度的云体做 20 步 raymarching。纹理 R 通道是 Perlin 梯度 fBm 云团大形，G 通道是 Worley 云泡，
+ * B 通道是高频梯度细节，A 通道是额外的 3D Worley 内部空洞。主光线同时采样不同尺度、
+ * 不同风速的 base/detail 噪声，沿太阳方向额外做 3 步密度采样得到自阴影，再用
+ * Henyey-Greenstein 相位函数做前向散射和银边。全程直接在主画布上绘制，不抓取帧快照，
+ * 也不创建离屏渲染目标。</p>
  */
 public final class VolumetricCloudRenderer {
     private static final ResourceLocation SHADER_ID =
@@ -32,6 +33,7 @@ public final class VolumetricCloudRenderer {
     private static final long BASE_SEED = 0x4E414E41564F4C31L;
     private static final long PUFF_SEED = 0x4E414E41564F4C32L;
     private static final long DETAIL_SEED = 0x4E414E41564F4C33L;
+    private static final long HOLE_SEED = 0x4E414E41564F4C34L;
 
     private static volatile ShaderInstance shader;
     private static int volumeTexture;
@@ -170,16 +172,22 @@ public final class VolumetricCloudRenderer {
     }
 
     /**
-     * 生成 R/G/B 三路三维噪声。每个通道都是多个周期性格点噪声的叠加，
-     * 因此纹理在 x/y/z 三个方向都能无缝循环。
+     * 生成 RGBA 四路三维噪声：
+     * R = Perlin 风格梯度 fBm 云团大形，G = Worley 云泡，B = 高频梯度细节，
+     * A = 另一组更小尺度的 3D Worley，供云体内部空洞和蓬松侵蚀使用。
+     * 每个通道都由多个周期性格点叠加，纹理在 x/y/z 三个方向都能无缝循环。
      */
     private static byte[] generateVolume(int size) {
-        float[] base = generateChannel(size, BASE_SEED,
-                new int[]{4, 8, 16, 32}, new float[]{1f, 0.5f, 0.25f, 0.125f});
+        // 大形和云泡只保留较低的几个倍频，避免从云底到云顶叠出大量碎噪声；
+        // 高频细节仍然由 B 通道以及着色器里的 detail 采样提供。
+        float[] base = generateGradientChannel(size, BASE_SEED,
+                new int[]{4, 8, 16}, new float[]{1f, 0.5f, 0.25f});
         float[] puffs = generateWorleyChannel(size, PUFF_SEED,
-                new int[]{8, 16, 32}, new float[]{1f, 0.5f, 0.25f});
-        float[] detail = generateChannel(size, DETAIL_SEED,
+                new int[]{4, 8, 16}, new float[]{1f, 0.5f, 0.25f});
+        float[] detail = generateGradientChannel(size, DETAIL_SEED,
                 new int[]{16, 32, 64}, new float[]{1f, 0.5f, 0.25f});
+        float[] holes = generateWorleyChannel(size, HOLE_SEED,
+                new int[]{8, 16, 32}, new float[]{1f, 0.5f, 0.25f});
 
         byte[] volume = new byte[size * size * size * 4];
         for (int i = 0; i < base.length; i++) {
@@ -187,7 +195,7 @@ public final class VolumetricCloudRenderer {
             volume[offset] = (byte) Math.round(base[i] * 255f);
             volume[offset + 1] = (byte) Math.round(puffs[i] * 255f);
             volume[offset + 2] = (byte) Math.round(detail[i] * 255f);
-            volume[offset + 3] = (byte) 255;
+            volume[offset + 3] = (byte) Math.round(holes[i] * 255f);
         }
         return volume;
     }
@@ -267,7 +275,11 @@ public final class VolumetricCloudRenderer {
         return wrapped < 0 ? wrapped + cells : wrapped;
     }
 
-    private static float[] generateChannel(int size, long seed, int[] cellCounts, float[] weights) {
+    /**
+     * 生成周期性三维梯度噪声（Perlin 风格），多个倍频叠加后作为 fBm 云场。
+     * 每个格点保存随机单位梯度，在八个格点之间做五次平滑插值，纹理在 x/y/z 方向循环无接缝。
+     */
+    private static float[] generateGradientChannel(int size, long seed, int[] cellCounts, float[] weights) {
         int length = size * size * size;
         float[] result = new float[length];
         long octaveSeed = seed;
@@ -275,22 +287,40 @@ public final class VolumetricCloudRenderer {
             int cells = cellCounts[octave];
             Random random = new Random(octaveSeed);
             octaveSeed = octaveSeed * 0x9E3779B97F4A7C15L + 0x632BE59BD9B4E019L;
-            float[] lattice = new float[cells * cells * cells];
-            for (int i = 0; i < lattice.length; i++) {
-                lattice[i] = random.nextFloat();
+            int cellVolume = cells * cells * cells;
+            float[] gradients = new float[cellVolume * 3];
+            for (int i = 0; i < cellVolume; i++) {
+                float gx = random.nextFloat() * 2f - 1f;
+                float gy = random.nextFloat() * 2f - 1f;
+                float gz = random.nextFloat() * 2f - 1f;
+                float len = (float) Math.sqrt(gx * gx + gy * gy + gz * gz);
+                if (len < 1e-4f) {
+                    gx = 1f;
+                    gy = 0f;
+                    gz = 0f;
+                    len = 1f;
+                }
+                float inv = 1f / len;
+                gradients[i * 3] = gx * inv;
+                gradients[i * 3 + 1] = gy * inv;
+                gradients[i * 3 + 2] = gz * inv;
             }
+
             int[] x0 = new int[size];
             int[] x1 = new int[size];
             float[] fx = new float[size];
+            float[] fadeX = new float[size];
             int[] y0 = new int[size];
             int[] y1 = new int[size];
             float[] fy = new float[size];
+            float[] fadeY = new float[size];
             int[] z0 = new int[size];
             int[] z1 = new int[size];
             float[] fz = new float[size];
-            fillAxis(size, cells, x0, x1, fx);
-            fillAxis(size, cells, y0, y1, fy);
-            fillAxis(size, cells, z0, z1, fz);
+            float[] fadeZ = new float[size];
+            fillGradientAxis(size, cells, x0, x1, fx, fadeX);
+            fillGradientAxis(size, cells, y0, y1, fy, fadeY);
+            fillGradientAxis(size, cells, z0, z1, fz, fadeZ);
 
             float weight = weights[octave];
             int plane = cells * cells;
@@ -298,35 +328,47 @@ public final class VolumetricCloudRenderer {
                 int z0Base = z0[z] * plane;
                 int z1Base = z1[z] * plane;
                 float fzValue = fz[z];
+                float fzBack = fzValue - 1f;
+                float fadeZValue = fadeZ[z];
                 int rowBase = z * size * size;
                 for (int y = 0; y < size; y++) {
                     int y0Base = y0[y] * cells;
                     int y1Base = y1[y] * cells;
                     float fyValue = fy[y];
+                    float fyBack = fyValue - 1f;
+                    float fadeYValue = fadeY[y];
                     int out = rowBase + y * size;
-                    int p000 = z0Base + y0Base;
-                    int p010 = z0Base + y1Base;
-                    int p001 = z1Base + y0Base;
-                    int p011 = z1Base + y1Base;
                     for (int x = 0; x < size; x++) {
                         int ix0 = x0[x];
                         int ix1 = x1[x];
                         float fxValue = fx[x];
-                        float v000 = lattice[p000 + ix0];
-                        float v100 = lattice[p000 + ix1];
-                        float v010 = lattice[p010 + ix0];
-                        float v110 = lattice[p010 + ix1];
-                        float v001 = lattice[p001 + ix0];
-                        float v101 = lattice[p001 + ix1];
-                        float v011 = lattice[p011 + ix0];
-                        float v111 = lattice[p011 + ix1];
-                        float a00 = v000 + (v100 - v000) * fxValue;
-                        float a10 = v010 + (v110 - v010) * fxValue;
-                        float a01 = v001 + (v101 - v001) * fxValue;
-                        float a11 = v011 + (v111 - v011) * fxValue;
-                        float b0 = a00 + (a10 - a00) * fyValue;
-                        float b1 = a01 + (a11 - a01) * fyValue;
-                        result[out + x] += (b0 + (b1 - b0) * fzValue) * weight;
+                        float fxBack = fxValue - 1f;
+                        float fadeXValue = fadeX[x];
+
+                        float d000 = gradientDot(gradients, z0Base + y0Base + ix0,
+                                fxValue, fyValue, fzValue);
+                        float d100 = gradientDot(gradients, z0Base + y0Base + ix1,
+                                fxBack, fyValue, fzValue);
+                        float d010 = gradientDot(gradients, z0Base + y1Base + ix0,
+                                fxValue, fyBack, fzValue);
+                        float d110 = gradientDot(gradients, z0Base + y1Base + ix1,
+                                fxBack, fyBack, fzValue);
+                        float d001 = gradientDot(gradients, z1Base + y0Base + ix0,
+                                fxValue, fyValue, fzBack);
+                        float d101 = gradientDot(gradients, z1Base + y0Base + ix1,
+                                fxBack, fyValue, fzBack);
+                        float d011 = gradientDot(gradients, z1Base + y1Base + ix0,
+                                fxValue, fyBack, fzBack);
+                        float d111 = gradientDot(gradients, z1Base + y1Base + ix1,
+                                fxBack, fyBack, fzBack);
+
+                        float a00 = d000 + (d100 - d000) * fadeXValue;
+                        float a10 = d010 + (d110 - d010) * fadeXValue;
+                        float a01 = d001 + (d101 - d001) * fadeXValue;
+                        float a11 = d011 + (d111 - d011) * fadeXValue;
+                        float b0 = a00 + (a10 - a00) * fadeYValue;
+                        float b1 = a01 + (a11 - a01) * fadeYValue;
+                        result[out + x] += (b0 + (b1 - b0) * fadeZValue) * weight;
                     }
                 }
             }
@@ -335,14 +377,21 @@ public final class VolumetricCloudRenderer {
         return result;
     }
 
-    private static void fillAxis(int size, int cells, int[] i0, int[] i1, float[] f) {
+    private static float gradientDot(float[] gradients, int cell, float dx, float dy, float dz) {
+        int i = cell * 3;
+        return gradients[i] * dx + gradients[i + 1] * dy + gradients[i + 2] * dz;
+    }
+
+    private static void fillGradientAxis(int size, int cells, int[] i0, int[] i1,
+                                         float[] frac, float[] fade) {
         for (int i = 0; i < size; i++) {
             float coordinate = (i + 0.5f) * cells / size;
             int cell = (int) Math.floor(coordinate);
             float t = coordinate - cell;
             i0[i] = cell % cells;
             i1[i] = (cell + 1) % cells;
-            f[i] = t * t * t * (t * (t * 6f - 15f) + 10f);
+            frac[i] = t;
+            fade[i] = t * t * t * (t * (t * 6f - 15f) + 10f);
         }
     }
 
