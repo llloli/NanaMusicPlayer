@@ -109,7 +109,7 @@ Linux / macOS 使用：
 
 ## 许可证
 
-本模组自身代码采用 **GPL-3.0-only**，完整文本见 [LICENSE](LICENSE)。随模组分发的第三方组件许可见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)，完整许可文本位于 `LICENSES/`：
+本模组自身代码采用 **GPL-3.0-only**，完整文本见 [LICENSE](LICENSE)。在此基础上附带 [Minecraft / NeoForge 链接例外](LICENSE-EXCEPTION.md)（GPLv3 第 7 条允许的额外许可）：允许按例外将本模组与 Minecraft、NeoForge 链接并分发，不改变 GPL 正文，也不改变 Minecraft / NeoForge 各自的许可条款。随模组分发的第三方组件许可见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)，完整许可文本位于 `LICENSES/`：
 
 - Lumina UI：LGPL-3.0-only
 - MP3SPI / JLayer / Tritonus Share / jFLAC Codec：LGPL-2.1-or-later；Tritonus Share 部分文件为 BSD-2-Clause，jFLAC Codec 部分文件为 Apache-2.0

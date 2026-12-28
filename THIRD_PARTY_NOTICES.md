@@ -1,7 +1,8 @@
 # Nana Music Player 第三方许可声明
 
 Nana Music Player 自身代码（除另有说明外）采用 **GPL-3.0-only** 许可，完整文本见
-[LICENSE](LICENSE)。Copyright (C) 2026 奈奈白花（Nana）。
+[LICENSE](LICENSE)，并附带 [Minecraft / NeoForge linking exception](LICENSE-EXCEPTION.md)。
+Copyright (C) 2026 奈奈白花（Nana）。
 
 ## 随模组分发的开源组件
 
@@ -32,6 +33,7 @@ David R. Robison、The jFLAC Project 及贡献者。具体版权与作者信息�
 ## 完整许可文本
 
 - GPL-3.0-only：[LICENSES/GPL-3.0-only.txt](LICENSES/GPL-3.0-only.txt)
+- Minecraft / NeoForge linking exception：[LICENSE-EXCEPTION.md](LICENSE-EXCEPTION.md)
 - LGPL-3.0-only：[LICENSES/LGPL-3.0-only.txt](LICENSES/LGPL-3.0-only.txt)
 - LGPL-2.1-or-later：[LICENSES/LGPL-2.1-or-later.txt](LICENSES/LGPL-2.1-or-later.txt)
 - Apache-2.0：[LICENSES/Apache-2.0.txt](LICENSES/Apache-2.0.txt)

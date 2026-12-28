@@ -89,6 +89,7 @@ processResources {
     dependsOn 'syncUiResources'
     // 发布包内保留本模组及第三方组件的许可文本。
     from('LICENSE')
+    from('LICENSE-EXCEPTION.md')
     from('THIRD_PARTY_NOTICES.md')
     from('LICENSES') {
         into 'LICENSES'
