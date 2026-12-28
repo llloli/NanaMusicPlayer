@@ -12,7 +12,7 @@ Minecraft 1.21.1 的 NeoForge 音乐播放器模组。它在游戏内直接连�
 
 问题反馈在Q群哦:1079119453
 
-**当前版本：1.0.0**  
+**当前版本：1.0.1**  
 **作者：[奈奈白花](https://github.com/llloli)**
 
 ## 功能
@@ -41,10 +41,10 @@ Minecraft 1.21.1 的 NeoForge 音乐播放器模组。它在游戏内直接连�
 
 ## 安装
 
-本仓库为源码仓库，不提交构建产物。先按下方「从源码构建」生成 `build/libs/nanamusicplayer-1.0.0.jar`，然后：
+本仓库不提交构建产物；可从 [Releases](https://github.com/llloli/NanaMusicPlayer/releases) 下载发布包，或按下方「从源码构建」生成 `build/libs/nanamusicplayer-1.0.1.jar`，然后：
 
 1. 安装 Minecraft 1.21.1 和 NeoForge 21.1.x。
-2. 将 `nanamusicplayer-1.0.0.jar` 放入游戏的 `mods/` 目录。
+2. 将下载到的 `nanamusicplayer-1.0.1.jar` 放入游戏的 `mods/` 目录。
 3. 启动游戏，按 **F9** 打开播放器窗口。
 
 - 使用「音乐房间」时，服务端或联机主机也需要安装本模组。
@@ -66,7 +66,7 @@ Linux / macOS 使用：
 ./gradlew build
 ```
 
-- 构建产物：`build/libs/nanamusicplayer-1.0.0.jar`。
+- 构建产物：`build/libs/nanamusicplayer-1.0.1.jar`。
 - 依赖已缓存时可加 `--offline`。
 - 仓库包含 `lumina-ui/` 源码和预构建的 `libs/luminaui-neoforge-1.21.1-1.0.0.jar`。修改 Lumina UI 后需要重新构建并替换该 jar。
 
