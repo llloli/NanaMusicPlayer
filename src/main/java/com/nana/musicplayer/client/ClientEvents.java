@@ -21,6 +21,7 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.client.event.InputEvent;
 import net.neoforged.neoforge.client.event.RegisterClientCommandsEvent;
 import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
 import net.neoforged.neoforge.client.event.RegisterShadersEvent;
@@ -216,7 +217,8 @@ public final class ClientEvents {
         public static void onRenderGui(RenderGuiEvent.Post event) {
             com.nana.musicplayer.music.CacheManager.tick();
             com.nana.musicplayer.client.lyric.LyricHud.render(event.getGuiGraphics());
-            if (KeyBindings.capturing) {
+            if (KeyBindings.capturing
+                    && KeyBindings.captureTarget() == KeyBindings.CaptureTarget.OPEN_LUMINA) {
                 var window = Minecraft.getInstance().getWindow();
                 for (int key = 32; key < 349; key++) {
                     if (key == GLFW.GLFW_KEY_ESCAPE) {
@@ -226,7 +228,7 @@ public final class ClientEvents {
                             .isKeyDown(window.getWindow(), key)) {
                         if (KeyBindings.isCurrentKey(key)) {
                             // 与上次相同的按键：视为取消，保留原绑定。
-                            KeyBindings.capturing = false;
+                            KeyBindings.cancelCapture();
                         } else {
                             KeyBindings.applyCapturedKey(
                                     com.mojang.blaze3d.platform.InputConstants.getKey(key, 0));
@@ -238,21 +240,85 @@ public final class ClientEvents {
             }
         }
 
-        /** 按键重绑等待期间，所有按键事件都会被截获；按 Esc 或当前绑定键取消，其他键应用为新绑定。 */
+        /**
+         * 按键重绑等待期间，所有按键事件都会被截获。
+         *
+         * <p>打开界面快捷键仍按原逻辑捕获单个按键；上一曲 / 下一曲必须捕获
+         * 「修饰键 + 最终按键」，仅按修饰键或没有修饰键的普通键不会提交绑定。</p>
+         */
         @SubscribeEvent
         public static void onKeyPressed(ScreenEvent.KeyPressed.Pre event) {
             if (!(event.getScreen() instanceof PlayerScreen) || !KeyBindings.capturing) {
                 return;
             }
             int key = event.getKeyCode();
-            if (key == GLFW.GLFW_KEY_ESCAPE || KeyBindings.isCurrentKey(key)) {
-                KeyBindings.capturing = false;
-            } else {
-                KeyBindings.applyCapturedKey(com.mojang.blaze3d.platform.InputConstants
-                        .getKey(key, event.getScanCode()));
+            KeyBindings.CaptureTarget target = KeyBindings.captureTarget();
+            if (target == KeyBindings.CaptureTarget.OPEN_LUMINA) {
+                if (key == GLFW.GLFW_KEY_ESCAPE || KeyBindings.isCurrentKey(key)) {
+                    KeyBindings.cancelCapture();
+                } else {
+                    KeyBindings.applyCapturedKey(com.mojang.blaze3d.platform.InputConstants
+                            .getKey(key, event.getScanCode()));
+                }
+                PlayerWindow.onKeyCaptured();
+                event.setCanceled(true);
+                return;
             }
+            if (target == KeyBindings.CaptureTarget.PREVIOUS_SONG
+                    || target == KeyBindings.CaptureTarget.NEXT_SONG) {
+                if (key == GLFW.GLFW_KEY_ESCAPE) {
+                    KeyBindings.cancelCapture();
+                    PlayerWindow.onKeyCaptured();
+                } else if (KeyBindings.isModifierKey(key)) {
+                    // 只按下修饰键时继续等待最终按键；Shift 本身不允许作为修饰键，给出提示。
+                    if (KeyBindings.isDisallowedModifierKey(key)) {
+                        PlayerWindow.onComboCaptureRejected();
+                    }
+                } else if (KeyBindings.applyCapturedCombo(event.getModifiers(), key)) {
+                    PlayerWindow.onKeyCaptured();
+                } else {
+                    PlayerWindow.onComboCaptureRejected();
+                }
+                event.setCanceled(true);
+                return;
+            }
+            KeyBindings.cancelCapture();
             PlayerWindow.onKeyCaptured();
             event.setCanceled(true);
+        }
+
+        /**
+         * 全局播放控制快捷键：上一曲 / 下一曲。
+         *
+         * <p>使用原始键盘事件而不是 KeyMapping，因为需要支持修饰键组合。
+         * 仅在游戏内无界面或播放器主界面没有文本输入框聚焦时触发，避免输入文字时误切歌。</p>
+         */
+        @SubscribeEvent
+        public static void onInputKey(InputEvent.Key event) {
+            if (event.getAction() != GLFW.GLFW_PRESS || KeyBindings.capturing) {
+                return;
+            }
+            Minecraft minecraft = Minecraft.getInstance();
+            if (!playbackShortcutAllowed(minecraft)) {
+                return;
+            }
+            if (KeyBindings.matchesPrevSong(event.getKey(), event.getModifiers())) {
+                PlayerWindow.previousSong();
+            } else if (KeyBindings.matchesNextSong(event.getKey(), event.getModifiers())) {
+                PlayerWindow.nextSong();
+            }
+        }
+
+        /** 快捷键只在游戏内（无界面）或播放器主界面未输入时生效。 */
+        private static boolean playbackShortcutAllowed(Minecraft minecraft) {
+            if (minecraft.screen == null) {
+                return minecraft.player != null;
+            }
+            if (minecraft.screen instanceof PlayerScreen screen) {
+                return !(screen.ui().focused() instanceof TextField);
+            }
+            // 其他界面可能是聊天、告示牌、书页或带输入框的容器；一律不触发播放快捷键。
+            return false;
         }
 
         /**

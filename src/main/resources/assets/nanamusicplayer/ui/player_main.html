@@ -636,9 +636,21 @@
               <row class="settings-row">
                 <label class="settings-row-label">打开播放器</label>
                 <spacer/>
-                <button id="settings-key-chip" class="settings-key" sound="false" on-click="capture-key">J</button>
+                <button id="settings-key-chip" class="settings-key" sound="false" on-click="capture-key">F9</button>
               </row>
-              <label class="settings-text-hint">点击右边按钮修改</label>
+              <row class="settings-row">
+                <label class="settings-row-label">上一曲</label>
+                <spacer/>
+                <button id="settings-prev-key-chip" class="settings-key settings-key-combo"
+                        sound="false" on-click="capture-prev-key">Alt + ←</button>
+              </row>
+              <row class="settings-row">
+                <label class="settings-row-label">下一曲</label>
+                <spacer/>
+                <button id="settings-next-key-chip" class="settings-key settings-key-combo"
+                        sound="false" on-click="capture-next-key">Alt + →</button>
+              </row>
+              <label id="settings-key-hint" class="settings-text-hint">点击右侧按键后按下新的按键或组合键即可修改</label>
               <column class="settings-text-hint-gap"/>
             </column>
           </column>

@@ -1,5 +1,6 @@
 package com.nana.musicplayer.client.ui;
 
+import com.nana.musicplayer.client.KeyBindings;
 import com.nana.musicplayer.client.lyric.LyricHud;
 import io.github.ssbaxys.lumina.anim.Easing;
 import io.github.ssbaxys.lumina.layout.Align;
@@ -12,6 +13,7 @@ import io.github.ssbaxys.lumina.node.UiRoot;
 import io.github.ssbaxys.lumina.style.ModernTheme;
 import io.github.ssbaxys.lumina.style.Styles;
 import io.github.ssbaxys.lumina.widget.Panel;
+import io.github.ssbaxys.lumina.widget.TextField;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 
@@ -31,6 +33,8 @@ public final class PlayerScreen extends LuminaScreen {
     private int imeLogY = -1;
     private int imeLogW = -1;
     private int imeLogH = -1;
+    /** 空格键按住标志，避免键盘重复事件反复切换播放状态。 */
+    private boolean spaceHeld;
     private static final String MARKUP = "nanamusicplayer:ui/player_main.html";
 
     public PlayerScreen() {
@@ -40,6 +44,7 @@ public final class PlayerScreen extends LuminaScreen {
     @Override
     protected void init() {
         super.init();
+        spaceHeld = false;
         if (imeProxy == null) {
             imeProxy = new net.minecraft.client.gui.components.EditBox(
                     Minecraft.getInstance().font, 0, 0, 1, 1, Component.empty());
@@ -227,6 +232,8 @@ public final class PlayerScreen extends LuminaScreen {
                         .handler("clear-cache", CacheSettings::clear)
                         .handler("jump-to-playing", PlayerWindow::jumpToPlaying)
                         .handler("capture-key", PlayerWindow::startKeyCapture)
+                        .handler("capture-prev-key", PlayerWindow::startPreviousSongKeyCapture)
+                        .handler("capture-next-key", PlayerWindow::startNextSongKeyCapture)
                         .handler("refresh-log", PlayerWindow::refreshPlayLog)
                         .handler("clear-log", PlayerWindow::clearPlayLog)
                         .action("settings-tab", (argument, source) ->
@@ -423,7 +430,7 @@ public final class PlayerScreen extends LuminaScreen {
         // 输入框聚焦时 Escape 先交给输入框处理；输入框不消费时只退出输入框，
         // 不直接关闭主界面，避免输入过程中按 Esc 误关窗口。
         if (keyCode == org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE
-                && ui().focused() instanceof io.github.ssbaxys.lumina.widget.TextField) {
+                && ui().focused() instanceof TextField) {
             if (ui().keyDown(keyCode, scanCode, modifiers)) {
                 return true;
             }
@@ -437,7 +444,28 @@ public final class PlayerScreen extends LuminaScreen {
             SearchPanel.doSearch();
             return true;
         }
+        // 没有弹窗、焦点不在输入框时，空格等同于点击播放 / 暂停按钮。
+        // 上一曲 / 下一曲已禁用空格作为最终按键，这里仍只处理无修饰键的空格，避免其它组合干扰。
+        if (keyCode == org.lwjgl.glfw.GLFW.GLFW_KEY_SPACE
+                && modifiers == 0
+                && !KeyBindings.capturing
+                && !(ui().focused() instanceof TextField)
+                && !PlayerWindow.hasBlockingOverlay()) {
+            if (!spaceHeld) {
+                spaceHeld = true;
+                PlayerWindow.togglePlay();
+            }
+            return true;
+        }
         return super.keyPressed(keyCode, scanCode, modifiers);
+    }
+
+    @Override
+    public boolean keyReleased(int keyCode, int scanCode, int modifiers) {
+        if (keyCode == org.lwjgl.glfw.GLFW.GLFW_KEY_SPACE) {
+            spaceHeld = false;
+        }
+        return super.keyReleased(keyCode, scanCode, modifiers);
     }
 
     /**

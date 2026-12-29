@@ -58,6 +58,10 @@ public final class MusicPlayerConfig {
     public static final ModConfigSpec.DoubleValue CUSTOM_ZOOM_SCALE;
     public static final ModConfigSpec.ConfigValue<String> IMAGE_PICKER_PATH;
     public static final ModConfigSpec.BooleanValue DEBUG_LOG_ENABLED;
+    public static final ModConfigSpec.IntValue PREV_SONG_MODIFIERS;
+    public static final ModConfigSpec.IntValue PREV_SONG_KEY;
+    public static final ModConfigSpec.IntValue NEXT_SONG_MODIFIERS;
+    public static final ModConfigSpec.IntValue NEXT_SONG_KEY;
 
     static {
         BUILDER.comment("播放控制").push("playback");
@@ -234,6 +238,23 @@ public final class MusicPlayerConfig {
                 .comment("图片选择器上次打开的文件夹（留空使用默认）")
                 .define("imagePickerPath", "");
 
+
+        BUILDER.pop();
+
+        BUILDER.comment("键位").push("keys");
+
+        PREV_SONG_MODIFIERS = BUILDER
+                .comment("上一曲组合键的修饰键位掩码：Ctrl=2、Alt=4、Super=8（Shift 不再支持）")
+                .defineInRange("prevSongModifiers", org.lwjgl.glfw.GLFW.GLFW_MOD_ALT, 1, 15);
+        PREV_SONG_KEY = BUILDER
+                .comment("上一曲组合键的最终按键（GLFW 键码），默认左方向键")
+                .defineInRange("prevSongKey", org.lwjgl.glfw.GLFW.GLFW_KEY_LEFT, 1, 1000);
+        NEXT_SONG_MODIFIERS = BUILDER
+                .comment("下一曲组合键的修饰键位掩码：Ctrl=2、Alt=4、Super=8（Shift 不再支持）")
+                .defineInRange("nextSongModifiers", org.lwjgl.glfw.GLFW.GLFW_MOD_ALT, 1, 15);
+        NEXT_SONG_KEY = BUILDER
+                .comment("下一曲组合键的最终按键（GLFW 键码），默认右方向键")
+                .defineInRange("nextSongKey", org.lwjgl.glfw.GLFW.GLFW_KEY_RIGHT, 1, 1000);
 
         BUILDER.pop();
 
@@ -737,6 +758,36 @@ public final class MusicPlayerConfig {
 
     public static void setLyrics(boolean enabled) {
         LYRICS.set(enabled);
+        SPEC.save();
+    }
+
+    public static int prevSongModifiers() {
+        return PREV_SONG_MODIFIERS.get();
+    }
+
+    public static int prevSongKey() {
+        return PREV_SONG_KEY.get();
+    }
+
+    public static int nextSongModifiers() {
+        return NEXT_SONG_MODIFIERS.get();
+    }
+
+    public static int nextSongKey() {
+        return NEXT_SONG_KEY.get();
+    }
+
+    /** 持久化上一曲组合键。界面捕获时会保证修饰键非空。 */
+    public static void setPrevSongCombo(int modifiers, int keyCode) {
+        PREV_SONG_MODIFIERS.set(modifiers);
+        PREV_SONG_KEY.set(keyCode);
+        SPEC.save();
+    }
+
+    /** 持久化下一曲组合键。界面捕获时会保证修饰键非空。 */
+    public static void setNextSongCombo(int modifiers, int keyCode) {
+        NEXT_SONG_MODIFIERS.set(modifiers);
+        NEXT_SONG_KEY.set(keyCode);
         SPEC.save();
     }
 

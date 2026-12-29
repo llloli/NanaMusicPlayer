@@ -1396,6 +1396,12 @@
   transition: background .15s;
 }
 
+/* 上一曲 / 下一曲显示完整的「修饰键 + 按键」组合，需要比单键按钮更宽。 */
+.settings-key-combo {
+  width: 60px;
+  font-size: 0.82;
+}
+
 .settings-key:hover {
   background: var(--nana-hover);
 }

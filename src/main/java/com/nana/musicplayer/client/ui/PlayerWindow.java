@@ -773,6 +773,7 @@ public final class PlayerWindow {
             }
         }
         tickMessageTooltip();
+        tickMessageBadge();
         tickDiscover();
         if (SETTINGS_OPEN.peek() && SETTINGS_LOG.peek()
                 && System.currentTimeMillis() - lastLogRefresh > 1000L) {
@@ -1227,6 +1228,9 @@ public final class PlayerWindow {
     private static int shownMessageVersion = -1;
     /** 通知按钮的悬浮提示；文本随消息和未读数量更新。 */
     private static Tooltip messageTooltip;
+    /** 未读红点气泡及它的悬浮提示。 */
+    private static MessageBadge messageBadge;
+    private static Tooltip messageBadgeTooltip;
     // 跨窗口关闭记忆：选中的歌单和两个列表的滚动偏移。
     private static int rememberedPlaylist = -1;
     private static boolean pendingScrollRestore;
@@ -2936,8 +2940,43 @@ public final class PlayerWindow {
     public static void startKeyCapture() {
         com.nana.musicplayer.client.KeyBindings.startCaptureLumina();
         capturingKey = true;
+        refreshKeyChip();
         setText("settings-key-chip", "…");
-        setText("settings-key-hint", "按下按键…（Esc 取消）");
+        setText("settings-key-hint", "请按下按键…（Esc 取消）");
+    }
+
+    /** 开始捕获「修饰键 + 按键」，以修改上一曲快捷键。 */
+    public static void startPreviousSongKeyCapture() {
+        com.nana.musicplayer.client.KeyBindings.startCapturePreviousSong();
+        capturingKey = true;
+        refreshKeyChip();
+        setText("settings-prev-key-chip", "…");
+        setText("settings-key-hint", "按下修饰键 + 按键…（Esc 取消）");
+    }
+
+    /** 开始捕获「修饰键 + 按键」，以修改下一曲快捷键。 */
+    public static void startNextSongKeyCapture() {
+        com.nana.musicplayer.client.KeyBindings.startCaptureNextSong();
+        capturingKey = true;
+        refreshKeyChip();
+        setText("settings-next-key-chip", "…");
+        setText("settings-key-hint", "按下修饰键 + 按键…（Esc 取消）");
+    }
+
+    /** 捕获到的上一曲 / 下一曲按键没有修饰键时更新提示，不结束捕获。 */
+    public static void onComboCaptureRejected() {
+        setText("settings-key-hint", "请使用 Ctrl / Alt / Win + 按键");
+    }
+
+    /** 关闭设置页或切换设置页签时取消未完成的按键捕获，避免快捷键一直等待。 */
+    public static void cancelKeyCapture() {
+        if (!capturingKey && !com.nana.musicplayer.client.KeyBindings.capturing) {
+            return;
+        }
+        com.nana.musicplayer.client.KeyBindings.cancelCapture();
+        capturingKey = false;
+        refreshKeyChip();
+        setText("settings-key-hint", "点击右侧按键后按下新的按键或组合键即可修改");
     }
 
     /** 按键捕获处理器在按键绑定完成（或取消）后调用。 */
@@ -2947,16 +2986,21 @@ public final class PlayerWindow {
         }
         capturingKey = false;
         refreshKeyChip();
-        setText("settings-key-hint", "点击右侧按键后按下新的按键即可修改");
+        setText("settings-key-hint", "点击右侧按键后按下新的按键或组合键即可修改");
     }
 
     private static void refreshKeyChip() {
         setText("settings-key-chip", com.nana.musicplayer.client.KeyBindings.openLuminaKeyText());
+        setText("settings-prev-key-chip",
+                com.nana.musicplayer.client.KeyBindings.prevSongComboText());
+        setText("settings-next-key-chip",
+                com.nana.musicplayer.client.KeyBindings.nextSongComboText());
     }
 
 
 
     public static void selectSettingsTab(int index) {
+        cancelKeyCapture();
         int i = Math.max(0, Math.min(SETTINGS_TABS.length - 1, index));
         SETTINGS_TAB.set(i);
         SETTINGS_CACHE.set(i == 3);
@@ -3589,6 +3633,7 @@ public final class PlayerWindow {
         if (!SETTINGS_OPEN.peek() || closingSettings) {
             return;
         }
+        cancelKeyCapture();
         closingSettings = true;
         UiElement card = find("settings-card");
         if (card == null) {
@@ -3610,6 +3655,7 @@ public final class PlayerWindow {
 
     /** 立即收起设置卡片（不播放动画，窗口关闭时使用）。 */
     public static void hideSettings() {
+        cancelKeyCapture();
         SETTINGS_OPEN.set(false);
         closingSettings = false;
         settingsIndicator = null;
@@ -4095,6 +4141,8 @@ public final class PlayerWindow {
         queueSlideDistance = 0f;
         messageList = null;
         shownMessageVersion = -1;
+        messageBadge = null;
+        messageBadgeTooltip = null;
         MESSAGE_OPEN.set(false);
         messageClosing = false;
         messageSlideWaiting = false;
@@ -4132,6 +4180,7 @@ public final class PlayerWindow {
         ensureRailHighlight();
         ensureLists();
         ensureDiscoverList();
+        ensureMessageBadge();
         SearchPanel.ensure();
         // 立即应用真实的播放控制状态，避免第一帧显示占位播放图标后再翻转。
         syncTransportIcons();
@@ -4165,6 +4214,8 @@ public final class PlayerWindow {
         UiElement messageButton = find("message-button");
         messageTooltip = messageButton == null ? null
                 : HoverTip.install(messageButton, MessageCenter.tooltipText());
+        messageBadgeTooltip = messageBadge == null ? null
+                : HoverTip.install(messageBadge, MessageCenter.tooltipText());
         tooltip("message-clear", "清空消息");
         tooltip("hamburger-button", "菜单");
 
@@ -4192,13 +4243,94 @@ public final class PlayerWindow {
 
     /** 刷新通知按钮悬浮文本：有未读显示数量，没有未读显示空状态。 */
     private static void tickMessageTooltip() {
-        if (messageTooltip == null) {
+        if (messageTooltip == null && messageBadgeTooltip == null) {
             return;
         }
         String text = MessageCenter.tooltipText();
-        if (!text.equals(messageTooltip.text())) {
+        if (messageTooltip != null && !text.equals(messageTooltip.text())) {
             messageTooltip.text(text);
         }
+        if (messageBadgeTooltip != null && !text.equals(messageBadgeTooltip.text())) {
+            messageBadgeTooltip.text(text);
+        }
+    }
+
+    /**
+     * 创建覆盖在主窗口上的未读气泡交互层。
+     *
+     * <p>插入到天气前景宿主之后、设置及各类弹窗之前：这样气泡位于主内容之上，
+     * 但打开设置等弹窗时会被弹窗遮罩自然盖住。窗口重建时由 {@code attach} 重置引用。</p>
+     */
+    private static void ensureMessageBadge() {
+        if (messageBadge != null) {
+            return;
+        }
+        UiElement window = find("window");
+        if (window == null) {
+            return;
+        }
+        MessageBadge badge = new MessageBadge();
+        badge.absolute(0f, 0f);
+        badge.width(Dim.FILL);
+        badge.height(Dim.FILL);
+        UiElement weatherOverlay = find("weather-overlay-host");
+        int index = window.children().size();
+        if (weatherOverlay != null) {
+            int hostIndex = window.children().indexOf(weatherOverlay);
+            if (hostIndex >= 0) {
+                index = hostIndex + 1;
+            }
+        }
+        window.addChild(index, badge);
+        messageBadge = badge;
+    }
+
+    /**
+     * 拖拽未读气泡期间暂停通知按钮的悬浮提示。
+     *
+     * <p>Lumina 的 Tooltip 默认会在按下后的鼠标移动中重新计时显示；拖拽时提高延迟并
+     * 主动隐藏，松手后恢复，避免提示跟着气泡走。</p>
+     */
+    static void setMessageBadgeDragging(boolean dragging) {
+        if (dragging) {
+            io.github.ssbaxys.lumina.widget.Tooltips.hideAll();
+        }
+        suppressNotificationTooltip(messageBadgeTooltip, dragging);
+        suppressNotificationTooltip(messageTooltip, dragging);
+    }
+
+    /** 拖拽时暂停一个通知提示，松手后恢复默认悬停延迟。 */
+    private static void suppressNotificationTooltip(Tooltip tip, boolean suppressed) {
+        if (tip == null) {
+            return;
+        }
+        tip.hide();
+        tip.delay(suppressed ? 1000f : 0.35f);
+    }
+
+    /** 同步未读气泡的数量、可见性与锚点。 */
+    private static void tickMessageBadge() {
+        if (messageBadge == null) {
+            ensureMessageBadge();
+            if (messageBadge == null) {
+                return;
+            }
+        }
+        int unread = MessageCenter.unreadCount();
+        messageBadge.setCount(unread);
+        boolean visible = unread > 0;
+        messageBadge.setVisible(visible);
+        if (!visible) {
+            return;
+        }
+        UiElement messageButton = find("message-button");
+        if (messageButton == null) {
+            messageBadge.setVisible(false);
+            return;
+        }
+        messageBadge.setAnchor(
+                messageButton.screenX() - messageBadge.screenX() + messageButton.width() - 3f,
+                messageButton.screenY() - messageBadge.screenY() + 0.5f);
     }
 
     private static void tooltip(String id, String text) {
