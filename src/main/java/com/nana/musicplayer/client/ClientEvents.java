@@ -57,6 +57,8 @@ public final class ClientEvents {
                     .setTheme(io.github.ssbaxys.lumina.style.Theme.light()));
             // 播放失败消息在客户端启动后就绑定，不依赖玩家窗口是否打开。
             event.enqueueWork(PlayerWindow::bindFailureNotifications);
+            // 字体目录在启动时创建，而不是等到第一次打开设置页才创建。
+            event.enqueueWork(() -> com.nana.musicplayer.client.font.FontService.fontsDirectory());
             // 体积云的 64³ 噪声体积在后台生成，避免第一次打开播放器时卡住渲染线程。
             VolumetricCloudRenderer.prepareNoise();
         }
@@ -86,7 +88,7 @@ public final class ClientEvents {
             var minecraft = Minecraft.getInstance();
             while (KeyBindings.OPEN_LUMINA.consumeClick()) {
                 if (minecraft.screen == null) {
-                    minecraft.setScreen(new PlayerScreen());
+                    PlayerWindow.requestOpenPlayerScreen();
                 }
             }
             // 加入服务器后的第一帧登记「已装模组」；即使从不打开播放器，服务端也能在分享列表里看到。
@@ -98,6 +100,10 @@ public final class ClientEvents {
             if (minecraft.player != null) {
                 com.nana.musicplayer.music.MusicLibrary.get().controller()
                         .maybePrefetchQueue();
+            }
+            // 字体配置与播放器窗口无关：进入世界后即加载，保证歌词 HUD 也使用持久化字体。
+            if (minecraft.player != null || minecraft.screen instanceof PlayerScreen) {
+                PlayerWindow.tickFonts();
             }
             // 当前歌曲接近结束时预加载下一首；不依赖播放器窗口或世界是否打开。
             Prefetcher.tick();
@@ -119,7 +125,8 @@ public final class ClientEvents {
                     && !typing
                     && KeyBindings.OPEN_LUMINA.matches(event.getKeyCode(), event.getScanCode())) {
                 event.setCanceled(true);
-                if (!PlayerWindow.hasPopupOpen()) {
+                if (!Boolean.TRUE.equals(PlayerWindow.fontLoading().peek())
+                        && !PlayerWindow.hasPopupOpen()) {
                     screen.onClose();
                 }
                 while (KeyBindings.OPEN_LUMINA.consumeClick()) {
@@ -336,6 +343,7 @@ public final class ClientEvents {
             com.nana.musicplayer.client.ui.MusicRoomPanel.onDisconnect();
             com.nana.musicplayer.client.ui.UiMemory.clear();
             PlayerWindow.shutdownWeather();
+            PlayerWindow.resetFontsOnWorldExit();
             com.nana.musicplayer.client.weather.SnowCover.get().clear();
             PlayerWindow.resetListTabMemory();
         }

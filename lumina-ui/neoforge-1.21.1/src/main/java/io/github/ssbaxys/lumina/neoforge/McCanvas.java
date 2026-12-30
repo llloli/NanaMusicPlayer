@@ -457,7 +457,7 @@ final class McCanvas extends AbstractCanvas implements ShaderQuadCanvas {
         if (scale != 1f) {
             pose.scale(scale, scale, 1f);
         }
-        graphics.drawString(Minecraft.getInstance().font, text, 0, 0, argb, shadow);
+        graphics.drawString(LuminaFonts.current(), text, 0, 0, argb, shadow);
         pose.popPose();
         graphics.flush();
         if (text.indexOf('§') >= 0) {

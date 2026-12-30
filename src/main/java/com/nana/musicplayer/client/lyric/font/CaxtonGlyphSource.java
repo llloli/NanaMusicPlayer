@@ -41,32 +41,51 @@ public final class CaxtonGlyphSource implements GlyphSource {
     private final int unitsPerEm;
     private final Map<Integer, GlyphInfo> glyphs = new HashMap<>();
 
+    /** 跟随游戏当前默认 Caxton 字体。 */
     public CaxtonGlyphSource() {
+        this(requireConfiguredFont(), null);
+    }
+
+    /** 使用指定的 Caxton 字体，用于用户手动选择的字体。 */
+    public CaxtonGlyphSource(ConfiguredCaxtonFont configured) {
+        this(configured, null);
+    }
+
+    public CaxtonGlyphSource(ConfiguredCaxtonFont configured, String displayName) {
+        if (configured == null) {
+            throw new IllegalArgumentException("Caxton configured font is null");
+        }
+        CaxtonFont font = configured.font();
+
+        // 使用 Caxton 的字形图集。手动字体固定由后端以 msdf/shrinkage=16 生成；
+        // 歌词通过字体无关的字形路径绘制。
+        this.configured = configured;
+        this.font = font;
+        this.options = font.getOptions();
+        this.fontId = displayName == null || displayName.isBlank()
+                ? font.getId().toString() : displayName;
+        int units = font.getMetrics(CaxtonFont.Metrics.UNITS_PER_EM) & 0xFFFF;
+        this.unitsPerEm = units > 0 ? units : 1000;
+        this.cache = glyphCache();
+        this.cacheFont = cache.forFont(font);
+        NanaMusicPlayer.LOGGER.info(
+                "[lyric] Caxton glyph source: font={} units={} tech={} range={}"
+                        + " shrink={} margin={}",
+                fontId, unitsPerEm, options.fontTech().getName(),
+                options.range(), options.shrinkage(), options.margin());
+    }
+
+    private static ConfiguredCaxtonFont requireConfiguredFont() {
         try {
-            Minecraft minecraft = Minecraft.getInstance();
-            ConfiguredCaxtonFont configured = findConfiguredFont(minecraft);
+            ConfiguredCaxtonFont configured =
+                    findConfiguredFont(Minecraft.getInstance());
             if (configured == null) {
                 throw new IllegalStateException("Caxton default typeface is not loaded");
             }
-            CaxtonFont font = configured.font();
-
-            // 使用游戏自身的 Caxton 图集。资源包控制 tech/shrinkage；
-            // 歌词通过字体无关的字形路径绘制。
-            this.configured = configured;
-            this.font = font;
-            this.options = font.getOptions();
-            this.fontId = font.getId().toString();
-            int units = font.getMetrics(CaxtonFont.Metrics.UNITS_PER_EM) & 0xFFFF;
-            this.unitsPerEm = units > 0 ? units : 1000;
-            this.cache = glyphCache();
-            this.cacheFont = cache.forFont(font);
-            NanaMusicPlayer.LOGGER.info(
-                    "[lyric] Caxton glyph source: font={} units={} tech={} range={}"
-                            + " shrink={} margin={}",
-                    fontId, unitsPerEm, options.fontTech().getName(),
-                    options.range(), options.shrinkage(), options.margin());
+            return configured;
         } catch (Throwable error) {
-            throw new IllegalStateException("Could not initialise the Caxton glyph source", error);
+            throw new IllegalStateException(
+                    "Could not initialise the Caxton glyph source", error);
         }
     }
 

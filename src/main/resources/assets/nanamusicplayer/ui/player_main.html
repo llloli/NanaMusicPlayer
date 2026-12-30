@@ -373,8 +373,10 @@
             </column>
           </column>
 
-          <column id="settings-page-appearance" class="settings-page" if="settingsAppearance">
+          <column id="settings-page-appearance" class="settings-page settings-page-appearance" if="settingsAppearance">
+            <scroll id="settings-appearance-scroll" class="settings-scroll">
             <label class="settings-group-title">主页背景</label>
+              <column class="settings-title-gap"/>
             <column class="settings-group settings-group-padded">
               <row class="settings-row">
                 <label class="settings-row-label">自定义背景图</label>
@@ -394,7 +396,9 @@
                         bind="backgroundBlur" min="0" max="1" step="0.01"/>
               </row>
             </column>
+              <column class="settings-title-gap"/>
             <label class="settings-group-title">天气特效</label>
+              <column class="settings-title-gap"/>
             <column class="settings-group settings-group-padded">
               <row class="settings-row">
                 <label class="settings-row-label">启用天气特效</label>
@@ -403,7 +407,9 @@
                           bind="weatherEffectsEnabled"/>
               </row>
             </column>
+              <column class="settings-title-gap"/>
             <label class="settings-group-title">界面尺寸</label>
+              <column class="settings-title-gap"/>
             <column class="settings-group settings-group-padded">
               <row class="settings-row">
                 <label class="settings-row-label">跟随游戏缩放大小</label>
@@ -419,7 +425,9 @@
                 <button class="settings-chip" sound="false" on-click="apply-zoom">应用</button>
               </row>
             </column>
+              <column class="settings-title-gap"/>
             <label class="settings-group-title">标题修改</label>
+              <column class="settings-title-gap"/>
             <column class="settings-group settings-group-padded">
               <row class="settings-row">
                 <label class="settings-row-label">修改主界面标题名称</label>
@@ -429,6 +437,26 @@
                 <button class="settings-chip" sound="false" on-click="apply-app-title">应用</button>
               </row>
             </column>
+            <column if="caxtonAvailable">
+              <column class="settings-title-gap"/>
+              <label class="settings-group-title">字体</label>
+              <column class="settings-title-gap"/>
+              <column class="settings-group settings-group-padded">
+                <row class="settings-row">
+                  <label class="settings-row-label">界面字体</label>
+                  <spacer/>
+                  <column id="ui-font-select-host" class="font-select-host"/>
+                </row>
+                <row class="settings-row">
+                  <label class="settings-row-label">歌词字体</label>
+                  <spacer/>
+                  <column id="lyric-font-select-host" class="font-select-host"/>
+                </row>
+                <label class="settings-font-hint">将字体文件放入游戏目录的 nanamusicplayer/fonts/</label>
+                <label class="settings-font-hint">已缓存的字体会显示为绿色</label>
+              </column>
+            </column>
+            </scroll>
           </column>
           <column id="settings-page-lyric" class="settings-page settings-page-lyric" if="settingsLyric">
             <scroll id="settings-lyric-scroll" class="settings-scroll">
@@ -953,6 +981,15 @@
                 <label class="rooms-create-btn-label">确定</label>
               </column>
             </row>
+          </column>
+
+          <column id="font-loading-layer" class="font-loading-layer" if="fontLoading">
+            <column class="font-loading-card">
+              <row class="font-loading-row">
+                <ring spinner="true" size="16" class="font-loading-ring"/>
+                <label class="font-loading-text">正在加载字体，可能需要 1-2 分钟</label>
+              </row>
+            </column>
           </column>
 
 </column>

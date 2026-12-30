@@ -67,6 +67,7 @@ public class Select<T> extends Widget<Select<T>> {
     private final Signal<T> value;
     private final List<T> options;
     private Function<? super T, String> labeler = String::valueOf;
+    private Function<? super T, Integer> labelColorer;
     private Function<? super T, String> iconer;
     private boolean searchable;
     /** Click sound for picking an option. */
@@ -75,6 +76,8 @@ public class Select<T> extends Widget<Select<T>> {
     private int dropdownBackground;
     /** Fixed popup width in px; negative keeps the content-driven width. */
     private float dropdownWidth = -1f;
+    /** If true, the popup uses the field width regardless of {@link #dropdownWidth}. */
+    private boolean dropdownMatchWidth;
     /** Popup list shadow; null keeps the theme default. */
     private io.github.ssbaxys.lumina.render.Shadow dropdownShadow;
     private String placeholder = "";
@@ -116,6 +119,25 @@ public class Select<T> extends Widget<Select<T>> {
         return this;
     }
 
+    /**
+     * 逐项覆盖文本颜色；返回 null 时使用主题默认颜色。
+     *
+     * <p>用于在保持选中/悬停主题色的同时标记特殊条目，例如已缓存字体。</p>
+     */
+    public Select<T> labelColors(Function<? super T, Integer> labelColorer) {
+        this.labelColorer = labelColorer;
+        invalidateLayout();
+        return this;
+    }
+
+    private int labelColor(T option, int fallback) {
+        if (option == null || labelColorer == null) {
+            return fallback;
+        }
+        Integer color = labelColorer.apply(option);
+        return color == null ? fallback : Color.withAlpha(color, Color.alpha(fallback));
+    }
+
     /** Иконка варианта — id предмета игры ({@code "minecraft:diamond"}) или {@code null}. */
     public Select<T> icons(Function<? super T, String> itemIds) {
         this.iconer = itemIds;
@@ -139,6 +161,16 @@ public class Select<T> extends Widget<Select<T>> {
     /** Fixed width of the popup option list (px); negative = content-driven. */
     public Select<T> dropdownWidth(float width) {
         this.dropdownWidth = width;
+        return this;
+    }
+
+    /**
+     * 让弹出列表与当前字段等宽。
+     *
+     * <p>宽度在每次打开列表时按字段实际宽度计算，适合字段宽度由 CSS 或布局决定的场景。</p>
+     */
+    public Select<T> dropdownMatchWidth(boolean match) {
+        this.dropdownMatchWidth = match;
         return this;
     }
 
@@ -434,7 +466,7 @@ public class Select<T> extends Widget<Select<T>> {
         String shown = current == null
                 ? ellipsize(placeholder, (textRight - x) / k, m)
                 : ellipsize(labelOf(current), (textRight - x) / k, m);
-        int tint = current == null ? Color.mulAlpha(color, 0.45f) : color;
+        int tint = current == null ? Color.mulAlpha(color, 0.45f) : labelColor(current, color);
         boolean shadow = current != null && style.get(Styles.TEXT_SHADOW);
         if (k != 1f) {
             canvas.save();
@@ -480,8 +512,12 @@ public class Select<T> extends Widget<Select<T>> {
         Dropdown() {
             super("dropdown");
             setLayout(FlexLayout.column().gap(4).align(Align.STRETCH));
-            layoutParams().minWidth = Select.this.width();
-            if (dropdownWidth > 0f) {
+            float fieldWidth = Select.this.width();
+            layoutParams().minWidth = fieldWidth;
+            if (dropdownMatchWidth && fieldWidth > 0f) {
+                layoutParams().width = Dim.px(fieldWidth);
+                layoutParams().minWidth = fieldWidth;
+            } else if (dropdownWidth > 0f) {
                 layoutParams().width = Dim.px(dropdownWidth);
                 layoutParams().minWidth = dropdownWidth;
             }
@@ -763,7 +799,7 @@ public class Select<T> extends Widget<Select<T>> {
                 if (on) {
                     canvas.fillRoundRect(0f, y + 1f, w - barRoom, ROW_H - 2f, Radii.all(4f), Brush.solid(accent));
                 }
-                int c = on ? onAccent : text;
+                int c = on ? onAccent : labelColor(option, text);
                 float x = 4f;
                 if (filtered[i] == selected) {
                     // Галочка у текущего значения.

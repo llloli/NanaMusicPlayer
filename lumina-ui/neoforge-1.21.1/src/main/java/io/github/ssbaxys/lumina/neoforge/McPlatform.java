@@ -54,12 +54,12 @@ final class McPlatform implements Platform {
     private final TextMetrics metrics = new TextMetrics() {
         @Override
         public float width(String text) {
-            return Minecraft.getInstance().font.width(text);
+            return LuminaFonts.current().width(text);
         }
 
         @Override
         public float lineHeight() {
-            return Minecraft.getInstance().font.lineHeight;
+            return LuminaFonts.current().lineHeight;
         }
     };
 

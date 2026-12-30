@@ -1429,6 +1429,56 @@
   font-size: 0.9;
 }
 
+.font-select-host {
+  width: 100px;
+  height: 15px;
+  flex-grow: 0;
+}
+
+.settings-font-select {
+  width: 100px;
+  height: 15px;
+}
+
+.settings-font-hint {
+  color: var(--nana-muted);
+  font-size: 0.75;
+}
+
+/* 字体图集生成遮罩：居中显示 Lumina 加载动画与耗时提示。 */
+.font-loading-layer {
+  position: absolute;
+  left: 0px;
+  top: 0px;
+  width: 100%;
+  height: 100%;
+  justify-content: center;
+  align-items: center;
+  background: rgba(20, 20, 20, 0.14);
+}
+
+.font-loading-card {
+  padding: 12px 16px;
+  border-radius: 7px;
+  background: #ffffff;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
+}
+
+.font-loading-row {
+  gap: 8px;
+  align-items: center;
+}
+
+.font-loading-text {
+  color: var(--nana-text);
+  font-size: 0.9;
+}
+
+/* 去掉主题给 progress 控件加的底板，只保留加载环和白色提示卡片。 */
+.font-loading-ring {
+  background: transparent;
+}
+
 
 /* 设置页内的分组容器（每个块有独立背景）。 */
 .settings-group-padded {
@@ -1539,6 +1589,10 @@
 
 /* 歌词 / 缓存 / 日志页使用更窄的右侧内边距：负外边距抵消内容 padding。 */
 .settings-page-lyric {
+  padding: 10px 2px 10px 10px;
+}
+
+.settings-page-appearance {
   padding: 10px 2px 10px 10px;
 }
 

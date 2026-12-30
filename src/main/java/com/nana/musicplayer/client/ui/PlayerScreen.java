@@ -224,6 +224,8 @@ public final class PlayerScreen extends LuminaScreen {
                         .signal("settingsLog", PlayerWindow.settingsLog())
                         .signal("debugLog", PlayerWindow.debugLog())
                         .signal("settingsPlaceholder", PlayerWindow.settingsPlaceholder())
+                        .signal("caxtonAvailable", PlayerWindow.caxtonAvailable())
+                        .signal("fontLoading", PlayerWindow.fontLoading())
                         .signal("cacheLimit", PlayerWindow.cacheLimit())
                         .handler("cache-limit-changed", CacheSettings::onCacheLimitChanged)
                         .signal("cacheClearSongs", PlayerWindow.cacheClearSongs())
@@ -318,6 +320,9 @@ public final class PlayerScreen extends LuminaScreen {
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        if (Boolean.TRUE.equals(PlayerWindow.fontLoading().peek())) {
+            return true;
+        }
         // 右键命中歌曲行：在该行点击位置右下角打开行菜单，先定位再显示。
         if (button == 1 && PlayerWindow.openSongMenuAtRow((float) mouseX, (float) mouseY)) {
             return true;
@@ -343,6 +348,9 @@ public final class PlayerScreen extends LuminaScreen {
 
     @Override
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
+        if (Boolean.TRUE.equals(PlayerWindow.fontLoading().peek())) {
+            return true;
+        }
         boolean handled = super.mouseReleased(mouseX, mouseY, button);
         // 松开进度条时才真正跳转（拖动期间只跟随滑块）。
         PlayerWindow.onSeekReleased();
@@ -406,6 +414,9 @@ public final class PlayerScreen extends LuminaScreen {
 
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        if (Boolean.TRUE.equals(PlayerWindow.fontLoading().peek())) {
+            return true;
+        }
         if (BackgroundCropOverlay.isOpen()) {
             if (keyCode == org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE) {
                 BackgroundCropOverlay.cancel();

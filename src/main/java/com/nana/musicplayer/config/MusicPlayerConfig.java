@@ -57,6 +57,8 @@ public final class MusicPlayerConfig {
     public static final ModConfigSpec.BooleanValue FOLLOW_GAMEGUI_ZOOM;
     public static final ModConfigSpec.DoubleValue CUSTOM_ZOOM_SCALE;
     public static final ModConfigSpec.ConfigValue<String> IMAGE_PICKER_PATH;
+    public static final ModConfigSpec.ConfigValue<String> UI_FONT;
+    public static final ModConfigSpec.ConfigValue<String> LYRIC_FONT;
     public static final ModConfigSpec.BooleanValue DEBUG_LOG_ENABLED;
     public static final ModConfigSpec.IntValue PREV_SONG_MODIFIERS;
     public static final ModConfigSpec.IntValue PREV_SONG_KEY;
@@ -238,6 +240,13 @@ public final class MusicPlayerConfig {
                 .comment("图片选择器上次打开的文件夹（留空使用默认）")
                 .define("imagePickerPath", "");
 
+        UI_FONT = BUILDER
+                .comment("界面字体：follow 表示跟随游戏字体；否则为 file: 加 nanamusicplayer/fonts 下的文件名")
+                .define("uiFont", "follow");
+
+        LYRIC_FONT = BUILDER
+                .comment("歌词字体：follow 表示跟随游戏字体；否则为 file: 加 nanamusicplayer/fonts 下的文件名")
+                .define("lyricFont", "follow");
 
         BUILDER.pop();
 
@@ -423,6 +432,28 @@ public final class MusicPlayerConfig {
 
     public static void setImagePickerPath(String path) {
         IMAGE_PICKER_PATH.set(path == null ? "" : path);
+        SPEC.save();
+    }
+
+    /** 界面字体选择值：{@code follow} 或 {@code file:字体文件名}。 */
+    public static String uiFontSelection() {
+        String value = UI_FONT.get();
+        return value == null || value.isBlank() ? "follow" : value;
+    }
+
+    public static void setUiFontSelection(String value) {
+        UI_FONT.set(value == null || value.isBlank() ? "follow" : value);
+        SPEC.save();
+    }
+
+    /** 歌词字体选择值：{@code follow} 或 {@code file:字体文件名}。 */
+    public static String lyricFontSelection() {
+        String value = LYRIC_FONT.get();
+        return value == null || value.isBlank() ? "follow" : value;
+    }
+
+    public static void setLyricFontSelection(String value) {
+        LYRIC_FONT.set(value == null || value.isBlank() ? "follow" : value);
         SPEC.save();
     }
 

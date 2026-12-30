@@ -1,6 +1,9 @@
 package com.nana.musicplayer.client.ui;
 
 import com.nana.musicplayer.NanaMusicPlayer;
+import com.nana.musicplayer.client.font.FontService;
+import com.nana.musicplayer.client.font.LoadedFont;
+import com.nana.musicplayer.client.lyric.LyricLineRenderer;
 import com.nana.musicplayer.network.Payloads;
 import com.nana.musicplayer.music.MusicLibrary;
 import com.nana.musicplayer.music.PlaylistInfo;
@@ -16,9 +19,12 @@ import io.github.ssbaxys.lumina.layout.Dim;
 import io.github.ssbaxys.lumina.reactive.Signal;
 import io.github.ssbaxys.lumina.markup.Bindings;
 import io.github.ssbaxys.lumina.markup.MarkupView;
+import io.github.ssbaxys.lumina.neoforge.LuminaFonts;
 import io.github.ssbaxys.lumina.node.UiElement;
 import io.github.ssbaxys.lumina.node.UiRoot;
+import io.github.ssbaxys.lumina.render.Shadow;
 import io.github.ssbaxys.lumina.render.TextureRef;
+import io.github.ssbaxys.lumina.widget.Select;
 import io.github.ssbaxys.lumina.widget.VirtualList;
 import io.github.ssbaxys.lumina.render.TextMetrics;
 import io.github.ssbaxys.lumina.render.Radii;
@@ -36,8 +42,11 @@ import io.github.ssbaxys.lumina.widget.Tooltip;
 import net.minecraft.client.Minecraft;
 import net.neoforged.neoforge.network.PacketDistributor;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.HashSet;
@@ -1122,6 +1131,41 @@ public final class PlayerWindow {
     private static final Signal<Boolean> SETTINGS_LOG = Signal.of(false);
     private static final Signal<Boolean> DEBUG_LOG = Signal.of(false);
     private static final Signal<Boolean> SETTINGS_PLACEHOLDER = Signal.of(true);
+
+    /** 字体切换功能仅在安装 Caxton 时可用。 */
+    private static final Signal<Boolean> CAXTON_AVAILABLE = Signal.of(false);
+    /** 未缓存字体加载中；界面显示 Lumina 加载遮罩，已缓存字体不显示。 */
+    private static final Signal<Boolean> FONT_LOADING = Signal.of(false);
+    private static final Signal<String> UI_FONT_SELECTION =
+            Signal.of(FontService.FOLLOW);
+    private static final Signal<String> LYRIC_FONT_SELECTION =
+            Signal.of(FontService.FOLLOW);
+    private static Select<String> uiFontSelect;
+    private static Select<String> lyricFontSelect;
+    private static final ArrayDeque<FontJob> FONT_JOBS = new ArrayDeque<>();
+    private static FontJob activeFontJob;
+    private static boolean activeFontQuiet;
+    private static long activeFontQuietStartedAt;
+    /** 已缓存字体通常很快就读完；异常缓慢时再显示遮罩，避免长时间无反馈。 */
+    private static final long QUIET_FONT_OVERLAY_DELAY_NANOS = 5_000_000_000L;
+    /** 每个目标最近一次字体请求号；旧请求的结果晚到后直接丢弃。 */
+    private static int uiFontRequestId;
+    private static int lyricFontRequestId;
+    /** 单线程加载字体，避免两个大字体同时生成时争抢内存和 CPU。 */
+    private static final ExecutorService FONT_LOADER = Executors.newSingleThreadExecutor(task -> {
+        Thread thread = new Thread(task, "NanaMusicPlayer-FontLoader");
+        thread.setDaemon(true);
+        return thread;
+    });
+    private static int fontGeneration;
+    /** 按 F9 时如果界面字体还在加载，等字体就绪后再创建主界面，避免首帧闪回资源包字体。 */
+    private static boolean pendingPlayerScreenOpen;
+    /** 上次看到的 Minecraft 全局字体，用于发现资源重载后重新加载手动字体。 */
+    private static Object lastMinecraftFont;
+
+    private record FontJob(FontService.Target target, String selection, int requestId) {
+    }
+
     private static boolean capturingKey;
     private static String searchKeyword = "";
     private static int searchPage = 1;
@@ -2532,8 +2576,8 @@ public final class PlayerWindow {
         Toast.show("主界面标题已修改");
     }
 
-    /** 重建播放器界面，使新的缩放立即生效。 */
-    private static void applyZoomSetting() {
+    /** 重建播放器界面，使新的缩放或字体设置立即生效。 */
+    private static void rebuildPlayerScreen() {
         if (!(Minecraft.getInstance().screen instanceof PlayerScreen)) {
             return;
         }
@@ -2545,6 +2589,11 @@ public final class PlayerWindow {
             SETTINGS_OPEN.set(true);
             selectSettingsTab(tab);
         }
+    }
+
+    /** 重建播放器界面，使新的缩放立即生效。 */
+    private static void applyZoomSetting() {
+        rebuildPlayerScreen();
     }
 
     /** “跟随游戏缩放”开关会立即生效。 */
@@ -2563,6 +2612,475 @@ public final class PlayerWindow {
         com.nana.musicplayer.config.MusicPlayerConfig.setCustomZoomScale(CUSTOM_ZOOM.peek());
         setText("customZoom-value", String.format("%.2fx", CUSTOM_ZOOM.peek()));
         applyZoomSetting();
+    }
+
+    // ================================================================ 字体切换
+
+    /** 初始化字体设置信号；Caxton 未安装时隐藏相关设置。 */
+    private static void bindFontSettings() {
+        boolean available = FontService.available();
+        CAXTON_AVAILABLE.set(available);
+        if (!available) {
+            UI_FONT_SELECTION.set(FontService.FOLLOW);
+            LYRIC_FONT_SELECTION.set(FontService.FOLLOW);
+            return;
+        }
+        String pendingUi = pendingFontSelection(FontService.Target.UI);
+        String pendingLyric = pendingFontSelection(FontService.Target.LYRIC);
+        UI_FONT_SELECTION.set(pendingUi != null ? pendingUi
+                : FontService.loadMenuValue(
+                        com.nana.musicplayer.config.MusicPlayerConfig.uiFontSelection()));
+        LYRIC_FONT_SELECTION.set(pendingLyric != null ? pendingLyric
+                : FontService.loadMenuValue(
+                        com.nana.musicplayer.config.MusicPlayerConfig.lyricFontSelection()));
+    }
+
+    /** 当前仍在加载中的选择；重建界面时保留它，避免下拉框闪回旧字体。 */
+    private static String pendingFontSelection(FontService.Target target) {
+        if (activeFontJob != null
+                && activeFontJob.target() == target
+                && isCurrentFontRequest(activeFontJob)) {
+            return activeFontJob.selection();
+        }
+        for (FontJob job : FONT_JOBS) {
+            if (job.target() == target && isCurrentFontRequest(job)) {
+                return job.selection();
+            }
+        }
+        return null;
+    }
+
+    /** 创建或刷新界面字体与歌词字体的下拉框。 */
+    private static void ensureFontControls() {
+        if (!FontService.available()) {
+            uiFontSelect = null;
+            lyricFontSelect = null;
+            return;
+        }
+        uiFontSelect = createFontSelect(FontService.Target.UI,
+                UI_FONT_SELECTION, "ui-font-select-host");
+        lyricFontSelect = createFontSelect(FontService.Target.LYRIC,
+                LYRIC_FONT_SELECTION, "lyric-font-select-host");
+    }
+
+    /** 由 F9 调用：界面字体未就绪时先等待，首次创建界面就直接使用选定字体。 */
+    public static void requestOpenPlayerScreen() {
+        Minecraft minecraft = Minecraft.getInstance();
+        if (minecraft.screen != null) {
+            return;
+        }
+        pendingPlayerScreenOpen = true;
+        tickFonts();
+        openPendingPlayerScreenIfReady();
+    }
+
+    private static void openPendingPlayerScreenIfReady() {
+        if (!pendingPlayerScreenOpen) {
+            return;
+        }
+        Minecraft minecraft = Minecraft.getInstance();
+        if (minecraft.screen != null) {
+            pendingPlayerScreenOpen = false;
+            return;
+        }
+        if (minecraft.font == null || hasFontJob(FontService.Target.UI)) {
+            return;
+        }
+        pendingPlayerScreenOpen = false;
+        minecraft.setScreen(new PlayerScreen());
+    }
+
+    private static Select<String> createFontSelect(
+            FontService.Target target, Signal<String> selection, String hostId) {
+        List<String> values = FontService.listValues();
+        String current = selection.peek();
+        if (!values.contains(current)) {
+            current = FontService.FOLLOW;
+            selection.set(current);
+            saveFontSelection(target, current);
+        }
+        Select<String> select = new Select<>(selection, values)
+                .labels(FontService::label)
+                .labelColors(FontService::labelColor)
+                .maxRows(8)
+                .clickSound(false)
+                .dropdownBackground(0xFFFFFFFF)
+                .dropdownMatchWidth(true)
+                .dropdownShadow(Shadow.of(0f, 5f, 0x24000000))
+                .onChange(value -> onFontSelected(target, value));
+        select.styleClass("select settings-select settings-font-select");
+        select.style(builder -> builder
+                .set(Styles.BACKGROUND, Brush.solid(0))
+                .set(Styles.RADIUS, Radii.all(5f))
+                .set(Styles.FONT_SCALE, 0.9f));
+        select.width(Dim.FILL);
+        select.height(Dim.FILL);
+        UiElement host = find(hostId);
+        if (host != null) {
+            host.clearChildren();
+            host.addChild(select);
+        }
+        return select;
+    }
+
+    /** 用户在下拉框中选择字体后的处理：已加载则立即应用，否则异步加载；已缓存字体不弹遮罩。 */
+    private static void onFontSelected(FontService.Target target, String value) {
+        if (!FontService.available()) {
+            revertFontSelection(target);
+            return;
+        }
+        String normalized = FontService.loadMenuValue(value);
+        if (!normalized.equals(value)) {
+            setFontSelectionSignal(target, normalized);
+            saveFontSelection(target, normalized);
+            value = normalized;
+        }
+        // 当前已经有一个等待中的同样选择（尤其是已缓存字体的静默加载）时，
+        // 重复点击不需要重新加载。
+        if (hasCurrentFontJobFor(target, value)) {
+            return;
+        }
+        // 新的选择会取代旧请求；旧的安静加载即使稍后完成也不能覆盖新选择。
+        int requestId = nextFontRequest(target);
+        removeQueuedFontJobs(target);
+        if (FontService.isFollow(value)) {
+            if (FontService.isFollow(FontService.currentKey(target))) {
+                setFontSelectionSignal(target, FontService.FOLLOW);
+                saveFontSelection(target, FontService.FOLLOW);
+                return;
+            }
+            applyFollowFont(target);
+            return;
+        }
+        String current = FontService.currentKey(target);
+        if (value.equals(current)) {
+            saveFontSelection(target, value);
+            setFontSelectionSignal(target, value);
+            return;
+        }
+        LoadedFont loaded = FontService.findLoaded(value);
+        if (loaded != null) {
+            try {
+                applyLoadedFont(target, value, loaded);
+            } catch (Throwable error) {
+                handleApplyFailure(target, error);
+            }
+            return;
+        }
+        FONT_JOBS.addLast(new FontJob(target, value, requestId));
+        pumpFontJobs();
+    }
+
+    private static void applyLoadedFont(FontService.Target target,
+                                        String selection, LoadedFont loaded) {
+        LoadedFont actual = FontService.attach(target, selection, loaded);
+        if (target == FontService.Target.UI) {
+            var font = actual.uiFont();
+            LuminaFonts.set(font);
+            saveFontSelection(target, selection);
+            UI_FONT_SELECTION.set(selection);
+            rebuildPlayerScreen();
+        } else {
+            LyricLineRenderer.setGlyphSource(actual.lyricGlyphSource());
+            saveFontSelection(target, selection);
+            LYRIC_FONT_SELECTION.set(selection);
+        }
+    }
+
+    /** 将 UI 或歌词字体恢复为跟随游戏字体。 */
+    private static void applyFollowFont(FontService.Target target) {
+        if (target == FontService.Target.UI) {
+            LuminaFonts.clear();
+            FontService.clearTarget(target);
+            saveFontSelection(target, FontService.FOLLOW);
+            UI_FONT_SELECTION.set(FontService.FOLLOW);
+            rebuildPlayerScreen();
+        } else {
+            LyricLineRenderer.resetGlyphSource();
+            FontService.clearTarget(target);
+            saveFontSelection(target, FontService.FOLLOW);
+            LYRIC_FONT_SELECTION.set(FontService.FOLLOW);
+        }
+    }
+
+    private static void revertFontSelection(FontService.Target target) {
+        String current = FontService.currentKey(target);
+        setFontSelectionSignal(target, current);
+        saveFontSelection(target, current);
+    }
+
+    private static void handleLoadFailure(FontService.Target target, Throwable error) {
+        NanaMusicPlayer.LOGGER.warn("[font] failed to load {} font: {}",
+                target, error.toString());
+        Toast.show("字体加载失败：" + fontErrorText(error));
+        revertFontSelection(target);
+    }
+
+    private static void handleApplyFailure(FontService.Target target, Throwable error) {
+        NanaMusicPlayer.LOGGER.warn("[font] failed to apply {} font: {}",
+                target, error.toString());
+        Toast.show("字体应用失败：" + fontErrorText(error));
+        applyFollowFont(target);
+    }
+
+    private static String fontErrorText(Throwable error) {
+        if (error == null) {
+            return "未知错误";
+        }
+        Throwable root = error;
+        while (root.getCause() != null && root.getCause() != root) {
+            root = root.getCause();
+        }
+        String message = root.getMessage();
+        if (message == null || message.isBlank()) {
+            message = root.getClass().getSimpleName();
+        }
+        message = message.replace('\n', ' ').replace('\r', ' ');
+        return message.length() > 90 ? message.substring(0, 90) + "…" : message;
+    }
+
+    private static boolean hasFontJob(FontService.Target target) {
+        if (activeFontJob != null && activeFontJob.target() == target) {
+            return true;
+        }
+        for (FontJob job : FONT_JOBS) {
+            if (job.target() == target) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static int nextFontRequest(FontService.Target target) {
+        if (target == FontService.Target.UI) {
+            return ++uiFontRequestId;
+        }
+        return ++lyricFontRequestId;
+    }
+
+    private static int currentFontRequestId(FontService.Target target) {
+        return target == FontService.Target.UI ? uiFontRequestId : lyricFontRequestId;
+    }
+
+    private static boolean isCurrentFontRequest(FontJob job) {
+        return job.requestId() == currentFontRequestId(job.target());
+    }
+
+    private static boolean hasCurrentFontJobFor(FontService.Target target, String selection) {
+        if (activeFontJob != null
+                && activeFontJob.target() == target
+                && isCurrentFontRequest(activeFontJob)
+                && activeFontJob.selection().equals(selection)) {
+            return true;
+        }
+        for (FontJob job : FONT_JOBS) {
+            if (job.target() == target
+                    && isCurrentFontRequest(job)
+                    && job.selection().equals(selection)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static void removeQueuedFontJobs(FontService.Target target) {
+        FONT_JOBS.removeIf(job -> job.target() == target);
+    }
+
+    private static void saveFontSelection(FontService.Target target, String value) {
+        if (target == FontService.Target.UI) {
+            com.nana.musicplayer.config.MusicPlayerConfig.setUiFontSelection(value);
+        } else {
+            com.nana.musicplayer.config.MusicPlayerConfig.setLyricFontSelection(value);
+        }
+    }
+
+    private static void setFontSelectionSignal(FontService.Target target, String value) {
+        if (target == FontService.Target.UI) {
+            UI_FONT_SELECTION.set(value);
+        } else {
+            LYRIC_FONT_SELECTION.set(value);
+        }
+    }
+
+    /** 每帧检查持久化配置是否尚未应用；不依赖播放器窗口是否打开。 */
+    public static void tickFonts() {
+        if (!FontService.available() || Minecraft.getInstance().font == null) {
+            return;
+        }
+        // 资源重载会替换 Minecraft 全局字体；手动字体使用的回退 provider 也会失效，
+        // 因此按配置重新生成。跟随游戏时 override 为空，本来就会自动使用新字体。
+        Object currentMinecraftFont = Minecraft.getInstance().font;
+        if (lastMinecraftFont == null) {
+            lastMinecraftFont = currentMinecraftFont;
+        } else if (lastMinecraftFont != currentMinecraftFont) {
+            lastMinecraftFont = currentMinecraftFont;
+            resetFontsForResourceReload();
+        }
+        // 已缓存但异常缓慢（例如缓存损坏被 Caxton 重新生成）时再补上遮罩。
+        if (activeFontJob != null
+                && activeFontQuiet
+                && !Boolean.TRUE.equals(FONT_LOADING.peek())
+                && isCurrentFontRequest(activeFontJob)
+                && System.nanoTime() - activeFontQuietStartedAt
+                        > QUIET_FONT_OVERLAY_DELAY_NANOS) {
+            FONT_LOADING.set(true);
+        }
+        ensureConfiguredFontJob(FontService.Target.UI,
+                com.nana.musicplayer.config.MusicPlayerConfig.uiFontSelection());
+        ensureConfiguredFontJob(FontService.Target.LYRIC,
+                com.nana.musicplayer.config.MusicPlayerConfig.lyricFontSelection());
+        openPendingPlayerScreenIfReady();
+    }
+
+    /** 资源重载后丢弃旧字体，随后由 tickFonts 按配置重新加载。 */
+    private static void resetFontsForResourceReload() {
+        fontGeneration++;
+        FONT_JOBS.clear();
+        activeFontJob = null;
+        activeFontQuiet = false;
+        FONT_LOADING.set(false);
+        LuminaFonts.clear();
+        LyricLineRenderer.resetGlyphSource();
+        FontService.resetAll();
+        UI_FONT_SELECTION.set(FontService.loadMenuValue(
+                com.nana.musicplayer.config.MusicPlayerConfig.uiFontSelection()));
+        LYRIC_FONT_SELECTION.set(FontService.loadMenuValue(
+                com.nana.musicplayer.config.MusicPlayerConfig.lyricFontSelection()));
+        // 跟随游戏字体时，资源包可能改变了字形宽度，需要重建界面重新排版。
+        if (FontService.isFollow(UI_FONT_SELECTION.peek())
+                && Minecraft.getInstance().screen instanceof PlayerScreen) {
+            Minecraft.getInstance().execute(PlayerWindow::rebuildPlayerScreen);
+        }
+    }
+
+    private static void ensureConfiguredFontJob(FontService.Target target,
+                                                String configured) {
+        if (configured.equals(FontService.currentKey(target))) {
+            return;
+        }
+        if (hasFontJob(target)) {
+            return;
+        }
+        String desired = FontService.loadMenuValue(configured);
+        if (!desired.equals(configured)) {
+            saveFontSelection(target, desired);
+            setFontSelectionSignal(target, desired);
+        }
+        if (desired.equals(FontService.currentKey(target))) {
+            return;
+        }
+        FONT_JOBS.addLast(new FontJob(target, desired, nextFontRequest(target)));
+        pumpFontJobs();
+    }
+
+    /** 顺序处理字体加载任务，保证同一时间只有一个大字体在后台生成。 */
+    private static void pumpFontJobs() {
+        if (activeFontJob != null) {
+            return;
+        }
+        while (!FONT_JOBS.isEmpty()) {
+            FontJob job = FONT_JOBS.pollFirst();
+            if (!isCurrentFontRequest(job)) {
+                continue;
+            }
+            if (FontService.isFollow(job.selection())) {
+                applyFollowFont(job.target());
+                continue;
+            }
+            LoadedFont loaded = FontService.findLoaded(job.selection());
+            if (loaded != null) {
+                try {
+                    applyLoadedFont(job.target(), job.selection(), loaded);
+                } catch (Throwable error) {
+                    handleApplyFailure(job.target(), error);
+                }
+                continue;
+            }
+            activeFontJob = job;
+            // 已缓存字体读取很快，界面保持可用且不弹出等待遮罩；首次生成仍显示遮罩。
+            boolean quiet = FontService.isCached(job.selection());
+            activeFontQuiet = quiet;
+            activeFontQuietStartedAt = System.nanoTime();
+            FONT_LOADING.set(!quiet);
+            int generation = fontGeneration;
+            FONT_LOADER.submit(() -> {
+                LoadedFont result = null;
+                Throwable failure = null;
+                try {
+                    result = FontService.load(job.selection());
+                } catch (Throwable error) {
+                    failure = error;
+                }
+                LoadedFont loadedResult = result;
+                Throwable loadFailure = failure;
+                Minecraft.getInstance().execute(() ->
+                        completeFontJob(generation, job, loadedResult, loadFailure));
+            });
+            return;
+        }
+        FONT_LOADING.set(false);
+    }
+
+    private static void completeFontJob(int generation, FontJob job,
+                                        LoadedFont loaded, Throwable failure) {
+        if (generation != fontGeneration || activeFontJob != job) {
+            if (loaded != null) {
+                try {
+                    loaded.close();
+                } catch (Throwable ignored) {
+                }
+            }
+            return;
+        }
+        // 用户在安静加载期间又改了字体选择：这次结果已经过期，不能覆盖新选择。
+        if (!isCurrentFontRequest(job)) {
+            if (loaded != null) {
+                try {
+                    loaded.close();
+                } catch (Throwable ignored) {
+                }
+            }
+            activeFontJob = null;
+            activeFontQuiet = false;
+            pumpFontJobs();
+            openPendingPlayerScreenIfReady();
+            return;
+        }
+        try {
+            if (failure != null || loaded == null) {
+                handleLoadFailure(job.target(),
+                        failure == null ? new IllegalStateException("字体加载失败") : failure);
+            } else {
+                try {
+                    applyLoadedFont(job.target(), job.selection(), loaded);
+                } catch (Throwable error) {
+                    handleApplyFailure(job.target(), error);
+                }
+            }
+        } finally {
+            activeFontJob = null;
+            activeFontQuiet = false;
+        }
+        pumpFontJobs();
+        openPendingPlayerScreenIfReady();
+    }
+
+    /** 离开世界时释放字体资源；配置保留，下次打开界面会重新加载。 */
+    public static void resetFontsOnWorldExit() {
+        fontGeneration++;
+        FONT_JOBS.clear();
+        activeFontJob = null;
+        activeFontQuiet = false;
+        pendingPlayerScreenOpen = false;
+        FONT_LOADING.set(false);
+        LuminaFonts.clear();
+        LyricLineRenderer.resetGlyphSource();
+        FontService.resetAll();
+        UI_FONT_SELECTION.set(FontService.FOLLOW);
+        LYRIC_FONT_SELECTION.set(FontService.FOLLOW);
+        uiFontSelect = null;
+        lyricFontSelect = null;
     }
 
     public static Signal<Boolean> toastVisible() {
@@ -2923,6 +3441,16 @@ public final class PlayerWindow {
         return SETTINGS_PLAYLIST;
     }
 
+    /** 是否显示字体切换设置（仅在安装 Caxton 时显示）。 */
+    public static Signal<Boolean> caxtonAvailable() {
+        return CAXTON_AVAILABLE;
+    }
+
+    /** 字体加载遮罩状态。 */
+    public static Signal<Boolean> fontLoading() {
+        return FONT_LOADING;
+    }
+
     public static Signal<Float> backgroundBlur() {
         return BACKGROUND_BLUR;
     }
@@ -3016,6 +3544,7 @@ public final class PlayerWindow {
             } else if (i == 1) {
             refreshLyricSettings();
         } else if (i == 2) {
+            ensureFontControls();
             BackgroundManager.refreshBackgroundSettings();
         } else if (i == 3) {
             CacheSettings.refresh();
@@ -3919,7 +4448,8 @@ public final class PlayerWindow {
 
     public static void refreshPlayLog() {
         java.util.List<String> raw = com.nana.musicplayer.client.DebugLog.recent(200);
-        var font = Minecraft.getInstance().font;
+        // 日志标签用 Lumina 绘制，换行也必须使用当前界面字体。
+        var font = LuminaFonts.current();
         UiElement list = find("settings-log-list");
         float available = list == null || list.width() <= 16f ? 200f : list.width() - 16f;
         int maxWidth = Math.max(40, Math.round(available / logFontScale()));
@@ -3993,6 +4523,7 @@ public final class PlayerWindow {
 
     static void attach(MarkupView view) {
         root = view;
+        bindFontSettings();
         if (!debugBound) {
             debugBound = true;
             DEBUG_LOG.subscribe(value ->
@@ -4181,6 +4712,7 @@ public final class PlayerWindow {
         ensureLists();
         ensureDiscoverList();
         ensureMessageBadge();
+        ensureFontControls();
         SearchPanel.ensure();
         // 立即应用真实的播放控制状态，避免第一帧显示占位播放图标后再翻转。
         syncTransportIcons();

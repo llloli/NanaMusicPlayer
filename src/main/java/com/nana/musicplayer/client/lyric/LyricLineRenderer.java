@@ -44,6 +44,18 @@ public final class LyricLineRenderer {
     private LyricLineRenderer() {
     }
 
+    /** 切换歌词使用的字形来源；下一次绘制直接使用新来源。 */
+    public static void setGlyphSource(GlyphSource newSource) {
+        source = newSource;
+        failed = false;
+    }
+
+    /** 清除手动字体，恢复跟随游戏资源包的默认字形来源。 */
+    public static void resetGlyphSource() {
+        source = null;
+        failed = false;
+    }
+
     public static boolean available() {
         if (source != null && !source.isValid()) {
             NanaMusicPlayer.LOGGER.info("[lyric] glyph source invalidated; rebuilding");
