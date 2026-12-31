@@ -56,6 +56,9 @@ public final class MusicLibrary {
     private volatile CompletableFuture<List<PlaylistInfo>> playlistsFuture;
     private final java.util.Map<String, CompletableFuture<List<SongInfo>>> songsFutures =
             new java.util.concurrent.ConcurrentHashMap<>();
+    /** 本地增删歌曲后的歌单数量，防止已经发出的旧刷新请求把显示数量改回去。 */
+    private final java.util.Map<String, Integer> localPlaylistCounts =
+            new java.util.concurrent.ConcurrentHashMap<>();
 
     public MusicLibrary(MusicSource source) {
         this.source = source;
@@ -662,6 +665,7 @@ public final class MusicLibrary {
             playlistsFuture = null;
             createdPlaylistsFuture = null;
             songsFutures.clear();
+            localPlaylistCounts.clear();
             millionFuture = null;
             likeFuture = null;
         }
@@ -679,7 +683,7 @@ public final class MusicLibrary {
         if (existing != null && !existing.isCompletedExceptionally()) {
             return existing;
         }
-        createdPlaylistsFuture = source.fetchCreatedPlaylists();
+        createdPlaylistsFuture = source.fetchCreatedPlaylists().thenApply(this::mergeLocalPlaylistCounts);
         return createdPlaylistsFuture;
     }
 
@@ -736,6 +740,27 @@ public final class MusicLibrary {
         return readCache("songs_" + playlistId + ".json", SONG_LIST);
     }
 
+    /**
+     * 本地增删歌曲后立即更新歌单数量：同步内存 future 和磁盘歌单缓存，
+     * 并在本会话内覆盖之后到达的旧刷新结果。
+     */
+    public void setPlaylistSongCount(String playlistId, int songCount) {
+        if (playlistId == null || playlistId.isBlank()) {
+            return;
+        }
+        int count = Math.max(0, songCount);
+        localPlaylistCounts.put(playlistId, count);
+        playlistsFuture = updatePlaylistCount(playlistsFuture, playlistId, count);
+        createdPlaylistsFuture = updatePlaylistCount(createdPlaylistsFuture, playlistId, count);
+        List<PlaylistInfo> cached = readCache("playlists.json", PLAYLIST_LIST);
+        if (cached != null) {
+            List<PlaylistInfo> updated = replacePlaylistCount(cached, playlistId, count);
+            if (updated != null) {
+                writePlaylistsCache(updated);
+            }
+        }
+    }
+
     /** 向账号自己的某个歌单中添加歌曲（按 dirid）。 */
     public CompletableFuture<Boolean> addSongToPlaylist(String songMid, int dirid) {
         return source.addSongToPlaylist(songMid, dirid);
@@ -758,7 +783,7 @@ public final class MusicLibrary {
             if (playlistsFuture == null) {
                 List<PlaylistInfo> cached = readCache("playlists.json", PLAYLIST_LIST);
                 playlistsFuture = CompletableFuture.completedFuture(
-                        cached != null ? cached : List.of());
+                        mergeLocalPlaylistCounts(cached != null ? cached : List.of()));
             }
             return playlistsFuture;
         }
@@ -770,20 +795,23 @@ public final class MusicLibrary {
                 cached = cachedBuiltinPlaylists();
             }
             cached = dedupePlaylists(cached);
+            cached = mergeLocalPlaylistCounts(cached);
             if (!cached.isEmpty()) {
                 // 立即返回缓存列表，并在后台刷新。
                 playlistsFuture = CompletableFuture.completedFuture(cached);
                 playlistsFetchedAt = System.currentTimeMillis();
                 refreshPlaylistsInBackground();
             } else {
-                playlistsFuture = source.fetchPlaylists().whenComplete((result, error) -> {
-                    if (error != null) {
-                        playlistsFuture = null; // 失败后允许再次重试
-                    } else {
-                        writePlaylistsCache(result);
-                        playlistsFetchedAt = System.currentTimeMillis();
-                    }
-                });
+                playlistsFuture = source.fetchPlaylists()
+                        .thenApply(this::mergeLocalPlaylistCounts)
+                        .whenComplete((result, error) -> {
+                            if (error != null) {
+                                playlistsFuture = null; // 失败后允许再次重试
+                            } else {
+                                writePlaylistsCache(result);
+                                playlistsFetchedAt = System.currentTimeMillis();
+                            }
+                        });
             }
         } else if (System.currentTimeMillis() - playlistsFetchedAt > PLAYLISTS_TTL_MS) {
             // 已过期：继续返回缓存列表，同时在后台刷新。
@@ -799,7 +827,7 @@ public final class MusicLibrary {
             if (fetched == null) {
                 return;
             }
-            List<PlaylistInfo> cleaned = dedupePlaylists(fetched);
+            List<PlaylistInfo> cleaned = mergeLocalPlaylistCounts(dedupePlaylists(fetched));
             writePlaylistsCache(cleaned);
             playlistsFuture = CompletableFuture.completedFuture(cleaned);
             playlistsFetchedAt = System.currentTimeMillis();
@@ -1509,6 +1537,58 @@ public final class MusicLibrary {
             }
         }
         return new java.util.ArrayList<>(unique.values());
+    }
+
+    /** 把列表中某个歌单的数量替换为 {@code songCount}；没有变化时返回 null。 */
+    private static List<PlaylistInfo> replacePlaylistCount(List<PlaylistInfo> playlists,
+                                                           String playlistId, int songCount) {
+        if (playlists == null) {
+            return null;
+        }
+        boolean changed = false;
+        List<PlaylistInfo> updated = new ArrayList<>(playlists.size());
+        for (PlaylistInfo playlist : playlists) {
+            if (playlist != null && playlistId.equals(playlist.id())
+                    && playlist.songCount() != songCount) {
+                updated.add(new PlaylistInfo(playlist.id(), playlist.name(), playlist.subtitle(),
+                        Math.max(0, songCount), playlist.coverUrl(), playlist.detailId()));
+                changed = true;
+            } else {
+                updated.add(playlist);
+            }
+        }
+        return changed ? updated : null;
+    }
+
+    /** 已完成的内存歌单 future 同步替换数量；未完成或失败时保持原 future。 */
+    private static CompletableFuture<List<PlaylistInfo>> updatePlaylistCount(
+            CompletableFuture<List<PlaylistInfo>> future, String playlistId, int songCount) {
+        if (future == null || !future.isDone() || future.isCompletedExceptionally()) {
+            return future;
+        }
+        List<PlaylistInfo> current = future.getNow(null);
+        List<PlaylistInfo> updated = replacePlaylistCount(current, playlistId, songCount);
+        return updated == null ? future : CompletableFuture.completedFuture(updated);
+    }
+
+    /** 把本会话本地增删后的数量合并到服务端刷新结果，避免旧数量覆盖界面。 */
+    private List<PlaylistInfo> mergeLocalPlaylistCounts(List<PlaylistInfo> playlists) {
+        if (playlists == null || localPlaylistCounts.isEmpty()) {
+            return playlists;
+        }
+        boolean changed = false;
+        List<PlaylistInfo> updated = new ArrayList<>(playlists.size());
+        for (PlaylistInfo playlist : playlists) {
+            Integer count = playlist == null ? null : localPlaylistCounts.get(playlist.id());
+            if (playlist != null && count != null && playlist.songCount() != count) {
+                updated.add(new PlaylistInfo(playlist.id(), playlist.name(), playlist.subtitle(),
+                        Math.max(0, count), playlist.coverUrl(), playlist.detailId()));
+                changed = true;
+            } else {
+                updated.add(playlist);
+            }
+        }
+        return changed ? updated : playlists;
     }
 
     private void writePlaylistsCache(List<PlaylistInfo> playlists) {

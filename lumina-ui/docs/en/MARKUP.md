@@ -49,6 +49,7 @@ It works without Java too: `Markup.build(html, new Bindings()).root()` returns a
 | `panel` | panel with the theme background | |
 | `scroll` | scrollable column | |
 | `label` `span` `text`, `h1` `h2` `h3` | text (headings are larger) | `{{…}}` templates |
+| `textbg` `text-bg` `text-background` | text with a CSS background behind its characters; can be nested in `label`/`span`/`text`/`h1`–`h3` | styled with CSS; `background-expand` and `background-offset` control only the underlay |
 | `p` | paragraph; inline `b strong i em u s del mark code a br item` become Markdown | |
 | `markdown` | Markdown text | `src="mod:path.md"`, `on-link="open:$url"` |
 | `button` | button | `on-click`, `sound="false"` |
@@ -81,6 +82,24 @@ It works without Java too: `Markup.build(html, new Bindings()).root()` returns a
 Common attributes: `id`, `class`, `style="…"` (inline CSS), `width`, `height`, `grow`, `gap`, `margin`, `padding`,
 `align`, `justify`, `direction`, `if`, `enabled`, `bind`, `on-click`, `on-hover`, `on-change`, `tooltip`.
 Classes are added to the widget's own class, so the theme still styles `button` while CSS adds `button.primary`.
+
+### Text backgrounds
+
+`textbg` (aliases `text-bg`, `text-background`) draws its CSS `background` behind its text and can be nested inside `label`, `span`, `text`, `h1`–`h3`. The background can be resized and moved independently of the text:
+
+```html
+<style>
+  .hl {
+    background: #9be36f;
+    border-radius: 2px;
+    background-expand: 2px 4px 3px 4px; /* top right bottom left; negative values shrink */
+    background-offset: 1px -1px;       /* x y; moves only the background */
+  }
+</style>
+<label>foo <textbg class="hl">selected</textbg> bar</label>
+```
+
+`background-expand` grows or shrinks only the background; `background-offset` moves only the background. Text and layout stay unchanged. Other CSS properties (`padding`, `border`, shadows, etc.) apply to the normal element box.
 
 **Tooltips** work on any tag: `tooltip="Save world\nCtrl+S"` (lines separated by `\n`, `{{…}}` templates update),
 `tooltip-markdown="**Diamond**"` instead of plain text, `tooltip-kind="modern"` (default `vanilla`, like the game),

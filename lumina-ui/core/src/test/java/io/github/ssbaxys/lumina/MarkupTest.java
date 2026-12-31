@@ -1,5 +1,6 @@
 package io.github.ssbaxys.lumina;
 
+import io.github.ssbaxys.lumina.geom.Insets;
 import io.github.ssbaxys.lumina.input.Keys;
 import io.github.ssbaxys.lumina.layout.Dim;
 import io.github.ssbaxys.lumina.layout.FlexLayout;
@@ -192,6 +193,74 @@ class MarkupTest {
         assertEquals(2, view.generation(), "linked stylesheet change triggers rebuild");
         root.tick(0f);
         assertEquals(0.25f, view.content().computedStyle().get(Styles.OPACITY), 1e-6);
+    }
+
+    @Test
+    void textBackgroundAppliesCssInsideTextLabel() {
+        Markup.Built built = Markup.build("""
+                <style>
+                  .line { font-size: 1.5; color: #112233; }
+                  textbg { background: #ff0000; border-radius: 4px; }
+                </style>
+                <label id="line" class="line">foo <textbg id="mark">bar</textbg> baz</label>
+                """, new Bindings());
+        UiRoot root = mount(built.root());
+        UiElement line = built.root().findById("line");
+        assertInstanceOf(Panel.class, line);
+        Label mark = (Label) built.root().findById("mark");
+        assertEquals(Brush.solid(0xFFFF0000), mark.computedStyle().get(Styles.BACKGROUND));
+        assertEquals(Radii.all(4), mark.computedStyle().get(Styles.RADIUS));
+        assertEquals(1.5f, mark.computedStyle().get(Styles.FONT_SCALE), 1e-6f);
+        assertEquals(0xFF112233, mark.computedStyle().get(Styles.TEXT_COLOR));
+        assertEquals(3, line.children().size());
+        assertEquals("foo ", ((Label) line.children().get(0)).text());
+        assertEquals("bar", mark.text());
+        assertEquals(" baz", ((Label) line.children().get(2)).text());
+    }
+
+    @Test
+    void textBackgroundCanMoveAndGrowWithoutMovingText() {
+        Markup.Built built = Markup.build("""
+                <style>
+                  textbg {
+                    background: #ff0000;
+                    background-expand: 2px 4px 6px 8px;
+                    background-offset: 3px -5px;
+                  }
+                </style>
+                <label>a<textbg id="mark">x</textbg>b</label>
+                """, new Bindings());
+        UiRoot root = mount(built.root());
+        Label mark = (Label) built.root().findById("mark");
+        assertEquals(new Insets(2, 4, 6, 8), mark.computedStyle().get(Styles.BACKGROUND_EXPAND));
+        assertEquals(3f, mark.computedStyle().get(Styles.BACKGROUND_OFFSET_X), 1e-6f);
+        assertEquals(-5f, mark.computedStyle().get(Styles.BACKGROUND_OFFSET_Y), 1e-6f);
+
+        TestSupport.RecordingCanvas canvas = new TestSupport.RecordingCanvas();
+        canvas.begin(200f, 100f);
+        root.render(canvas, 0f);
+        canvas.end();
+        float x0 = mark.screenX() - 8f + 3f;
+        float y0 = mark.screenY() - 2f - 5f;
+        float x1 = mark.screenX() + mark.width() + 4f + 3f;
+        float y1 = mark.screenY() + mark.height() + 6f - 5f;
+        assertTrue(canvas.ops.stream().anyMatch(op -> shapeAt(op, x0, y0, x1, y1)),
+                "background rect must use expand/offset, ops: " + canvas.ops);
+    }
+
+    private static boolean shapeAt(String op, float x0, float y0, float x1, float y1) {
+        String[] p;
+        if (op.startsWith("quad ")) {
+            p = op.substring(5).split(",");
+        } else if (op.startsWith("shape ")) {
+            p = op.substring(6).split("[ ,]+");
+        } else {
+            return false;
+        }
+        return Math.abs(Float.parseFloat(p[0]) - x0) < 0.01f
+                && Math.abs(Float.parseFloat(p[1]) - y0) < 0.01f
+                && Math.abs(Float.parseFloat(p[2]) - x1) < 0.01f
+                && Math.abs(Float.parseFloat(p[3]) - y1) < 0.01f;
     }
 
     @Test

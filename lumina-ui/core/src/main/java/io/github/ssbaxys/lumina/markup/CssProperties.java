@@ -42,6 +42,8 @@ public final class CssProperties {
     static {
         register("background", (v, o) -> o.put(Styles.BACKGROUND, CssValues.brush(v)));
         register("background-color", (v, o) -> o.put(Styles.BACKGROUND, CssValues.brush(v)));
+        register("background-expand", (v, o) -> o.put(Styles.BACKGROUND_EXPAND, CssValues.insets(v)));
+        register("background-offset", CssProperties::backgroundOffset);
         register("color", (v, o) -> o.put(Styles.TEXT_COLOR, CssValues.color(v)));
         register("accent-color", (v, o) -> o.put(Styles.ACCENT_COLOR, CssValues.color(v)));
         register("opacity", (v, o) -> o.put(Styles.OPACITY, CssValues.number(v)));
@@ -80,6 +82,8 @@ public final class CssProperties {
         transitionGroup("transform", Styles.SCALE, Styles.SCALE_X, Styles.SCALE_Y, Styles.TRANSLATE_X, Styles.TRANSLATE_Y);
         transitionGroup("background", Styles.BACKGROUND);
         transitionGroup("background-color", Styles.BACKGROUND);
+        transitionGroup("background-expand", Styles.BACKGROUND_EXPAND);
+        transitionGroup("background-offset", Styles.BACKGROUND_OFFSET_X, Styles.BACKGROUND_OFFSET_Y);
         transitionGroup("color", Styles.TEXT_COLOR);
         transitionGroup("border", Styles.BORDER_WIDTH, Styles.BORDER_COLOR, Styles.BORDER_BRUSH);
         transitionGroup("border-color", Styles.BORDER_COLOR, Styles.BORDER_BRUSH);
@@ -109,6 +113,15 @@ public final class CssProperties {
         } catch (NumberFormatException e) {
             return 0f;
         }
+    }
+
+    /** 文本衬底背景偏移：{@code x [y]}，不填 y 时为 0。 */
+    static void backgroundOffset(String v, Sink out) {
+        List<String> p = CssValues.split(v, ' ');
+        float x = p.isEmpty() ? 0f : CssValues.length(p.get(0));
+        float y = p.size() > 1 ? CssValues.length(p.get(1)) : 0f;
+        out.put(Styles.BACKGROUND_OFFSET_X, x);
+        out.put(Styles.BACKGROUND_OFFSET_Y, y);
     }
 
     /** Своё свойство CSS. */

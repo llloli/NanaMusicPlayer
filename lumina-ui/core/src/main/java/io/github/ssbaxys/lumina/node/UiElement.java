@@ -644,6 +644,7 @@ public abstract class UiElement {
         if (!outline.isNone()) {
             m = Math.max(m, outline.offset() + outline.width());
         }
+        m += extraPaintExtent();
         if (flag(F_OVERFLOW) || canvas.isVisible(-m, -m, width + 2f * m, height + 2f * m)) {
             paintBackground(canvas);
             paintContent(canvas, partialTick);
@@ -674,52 +675,64 @@ public abstract class UiElement {
         return s.isNone() ? 0f : s.blur() + s.spread() + Math.max(Math.abs(s.offsetX()), Math.abs(s.offsetY()));
     }
 
+    /** 自定义绘制超出元素矩形时的额外边距，用于可见性裁剪。 */
+    protected float extraPaintExtent() {
+        return 0f;
+    }
+
     /** Размытие фона, свечение, тень, фон, рамка и внешняя обводка из стиля. */
     protected void paintBackground(Canvas canvas) {
+        paintBackground(canvas, 0f, 0f, width, height, style.get(Styles.RADIUS));
+    }
+
+    /**
+     * 在指定矩形上绘制背景、阴影、边框等装饰。
+     * 需要单独调整背景大小或位置的子类可以传入偏移后的矩形，文字与布局不受影响。
+     */
+    protected void paintBackground(Canvas canvas, float x, float y, float w, float h, Radii radii) {
         // 每个元素只允许自己的玻璃边缘使用自己这次捕获的模糊背景；避免误用上一个元素的背景。
         canvas.clearBackdropBlur();
-        Radii radii = style.get(Styles.RADIUS);
         float blur = style.get(Styles.BACKDROP_BLUR);
         if (blur > 0f) {
-            canvas.drawBackdropBlur(0, 0, width, height, radii, blur);
+            canvas.drawBackdropBlur(x, y, w, h, radii, blur);
         }
         Shadow glow = style.get(Styles.GLOW);
         if (!glow.isNone()) {
-            canvas.drawGlow(0, 0, width, height, radii, glow);
+            canvas.drawGlow(x, y, w, h, radii, glow);
         }
         Shadow shadow = style.get(Styles.SHADOW);
         if (!shadow.isNone()) {
             // 普通 box-shadow 按 CSS 语义只画在元素外侧，避免透过半透明玻璃底色显示。
-            canvas.drawOuterShadow(0, 0, width, height, radii, shadow);
+            canvas.drawOuterShadow(x, y, w, h, radii, shadow);
         }
         Brush bg = style.get(Styles.BACKGROUND);
         if (bg != null) {
-            canvas.fillRoundRect(0, 0, width, height, radii, bg);
+            canvas.fillRoundRect(x, y, w, h, radii, bg);
         }
         NineSlice frame = style.get(Styles.NINE_SLICE);
         if (frame != null) {
-            frame.draw(canvas, 0, 0, width, height);
+            frame.draw(canvas, x, y, w, h);
         }
         float bw = style.get(Styles.BORDER_WIDTH);
         if (bw > 0f) {
             Brush borderBrush = style.get(Styles.BORDER_BRUSH);
             if (borderBrush != null) {
-                canvas.strokeRoundRect(0, 0, width, height, radii, bw, borderBrush);
+                canvas.strokeRoundRect(x, y, w, h, radii, bw, borderBrush);
             } else {
                 int bc = style.get(Styles.BORDER_COLOR);
                 if (Color.alpha(bc) != 0) {
-                    canvas.strokeRoundRect(0, 0, width, height, radii, bw, bc);
+                    canvas.strokeRoundRect(x, y, w, h, radii, bw, bc);
                 }
             }
         }
         Outline outline = style.get(Styles.OUTLINE);
         if (!outline.isNone()) {
             float d = outline.offset() + outline.width();
-            canvas.strokeRoundRect(-d, -d, width + 2f * d, height + 2f * d, radii.expand(d), outline.width(), outline.color());
+            canvas.strokeRoundRect(x - d, y - d, w + 2f * d, h + 2f * d, radii.expand(d), outline.width(), outline.color());
         }
         float glassRim = style.get(Styles.GLASS_RIM);
         if (glassRim > 0f) {
-            canvas.drawGlassRim(0f, 0f, width, height, radii, glassRim);
+            canvas.drawGlassRim(x, y, w, h, radii, glassRim);
         }
     }
 

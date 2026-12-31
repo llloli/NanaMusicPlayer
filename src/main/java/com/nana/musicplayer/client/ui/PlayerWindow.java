@@ -2227,16 +2227,25 @@ public final class PlayerWindow {
         if (playlistId == null || playlistId.isBlank()) {
             return;
         }
+        Integer updatedCount = null;
         for (int i = 0; i < PLAYLISTS.size(); i++) {
             PlaylistInfo entry = PLAYLISTS.get(i);
             if (playlistId.equals(entry.id())) {
-                PLAYLISTS.set(i, withSongCount(entry, entry.songCount() + delta));
+                PlaylistInfo updated = withSongCount(entry, entry.songCount() + delta);
+                PLAYLISTS.set(i, updated);
+                if (updatedCount == null) {
+                    updatedCount = updated.songCount();
+                }
             }
         }
         for (int i = 0; i < CREATED_PLAYLISTS.size(); i++) {
             PlaylistInfo entry = CREATED_PLAYLISTS.get(i);
             if (playlistId.equals(entry.id())) {
-                CREATED_PLAYLISTS.set(i, withSongCount(entry, entry.songCount() + delta));
+                PlaylistInfo updated = withSongCount(entry, entry.songCount() + delta);
+                CREATED_PLAYLISTS.set(i, updated);
+                if (updatedCount == null) {
+                    updatedCount = updated.songCount();
+                }
             }
         }
         // 同时更新缓存的来源列表，避免后续重建时显示旧数量。
@@ -2244,6 +2253,18 @@ public final class PlayerWindow {
                 .map(entry -> playlistId.equals(entry.id())
                         ? withSongCount(entry, entry.songCount() + delta) : entry)
                 .toList();
+        if (updatedCount == null) {
+            for (PlaylistInfo entry : lastPlaylists) {
+                if (playlistId.equals(entry.id())) {
+                    updatedCount = entry.songCount();
+                    break;
+                }
+            }
+        }
+        // 同步到 MusicLibrary 的内存和磁盘歌单缓存，避免重新打开界面或刷新后数量回退。
+        if (updatedCount != null) {
+            MusicLibrary.get().setPlaylistSongCount(playlistId, updatedCount);
+        }
         refreshLists();
     }
 

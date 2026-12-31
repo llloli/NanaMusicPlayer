@@ -47,12 +47,12 @@ class WidgetTest {
         UiRoot root = new UiRoot(Panel.box(FlexLayout.row()).add(s), Theme.dark());
         root.resize(200, 100);
         root.tick(0f);
-        // ширина 120, ход ползунка 110 начиная с x=5
+        // 宽度 120，手柄行程 114，从左端 x=3 开始
         root.pointerDown(60, 7, Keys.MOUSE_LEFT);
         assertEquals(50f, v.peek());
-        root.pointerMove(115, 7);
+        root.pointerMove(117, 7);
         assertEquals(100f, v.peek());
-        root.pointerUp(115, 7, Keys.MOUSE_LEFT);
+        root.pointerUp(117, 7, Keys.MOUSE_LEFT);
         root.keyDown(Keys.LEFT, 0, 0);
         assertEquals(99f, v.peek());
     }

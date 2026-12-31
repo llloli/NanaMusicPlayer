@@ -18,6 +18,15 @@ import io.github.ssbaxys.lumina.sound.UiSound;
 public final class Styles {
     public static final StyleKey<Brush> BACKGROUND = StyleKey.builder("background", Brush.class)
             .animated(Interpolator.BRUSH).register();
+    /** 文本衬底背景向四边的扩展量（上右下左）；不影响文字和布局，正值扩大、负值缩小。 */
+    public static final StyleKey<Insets> BACKGROUND_EXPAND = StyleKey.builder("background-expand", Insets.class)
+            .defaultValue(Insets.ZERO).animated(Interpolator.INSETS).register();
+    /** 文本衬底背景的单独水平偏移，不影响文字和布局。 */
+    public static final StyleKey<Float> BACKGROUND_OFFSET_X = StyleKey.builder("background-offset-x", Float.class)
+            .defaultValue(0f).animated(Interpolator.FLOAT).register();
+    /** 文本衬底背景的单独垂直偏移，不影响文字和布局。 */
+    public static final StyleKey<Float> BACKGROUND_OFFSET_Y = StyleKey.builder("background-offset-y", Float.class)
+            .defaultValue(0f).animated(Interpolator.FLOAT).register();
     public static final StyleKey<Integer> BORDER_COLOR = StyleKey.builder("border-color", Integer.class)
             .defaultValue(Color.TRANSPARENT).animated(Interpolator.COLOR).register();
     public static final StyleKey<Float> BORDER_WIDTH = StyleKey.builder("border-width", Float.class)

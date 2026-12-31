@@ -24,7 +24,6 @@ public final class LightningEffect implements WeatherEffect {
     private final Random random = new Random();
     private final List<Bolt> bolts = new ArrayList<>();
     private float flash;
-    private boolean wasActive;
     private float nextStrike = MIN_INTERVAL + random.nextFloat() * (MAX_INTERVAL - MIN_INTERVAL);
 
     @Override
@@ -57,13 +56,7 @@ public final class LightningEffect implements WeatherEffect {
         bolts.removeIf(bolt -> bolt.age >= bolt.life);
 
         float weight = engine.channels().lightningWeight();
-        boolean active = weight > 0.001f;
-        if (active && !wasActive) {
-            // 雷通道刚激活时先尽快给一次反馈，之后的相邻落雷才严格按 10~60 秒随机。
-            nextStrike = Math.min(nextStrike, 0.8f + random.nextFloat() * 1.7f);
-        }
-        wasActive = active;
-        if (!active || engine.width() <= 1f || engine.height() <= 1f) {
+        if (weight <= 0.001f || engine.width() <= 1f || engine.height() <= 1f) {
             return;
         }
         // 相邻落雷按真实时间计时，间隔落在 10~60 秒。

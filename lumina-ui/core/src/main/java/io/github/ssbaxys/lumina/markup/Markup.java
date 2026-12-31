@@ -52,6 +52,7 @@ import io.github.ssbaxys.lumina.widget.ScrollPanel;
 import io.github.ssbaxys.lumina.widget.Select;
 import io.github.ssbaxys.lumina.widget.Slider;
 import io.github.ssbaxys.lumina.widget.StructurePreview;
+import io.github.ssbaxys.lumina.widget.TextBackground;
 import io.github.ssbaxys.lumina.widget.TextField;
 import io.github.ssbaxys.lumina.widget.Toggle;
 import io.github.ssbaxys.lumina.widget.Tooltip;
@@ -89,7 +90,7 @@ import java.util.regex.Pattern;
  *
  * Теги: {@code div column row stack scroll panel label span h1 h2 h3 p markdown button toggle slider
  * progress ring color-picker input number color-field item img fx blocks structure world-preview checkbox radio-group image
- * select keybind date-picker calendar field form book slot entity player item-view spacer hr state style link}. Свои теги — {@link #tag}.
+ * select keybind date-picker calendar field form book slot entity player item-view spacer hr state style link textbg}. Свои теги — {@link #tag}.
  * Атрибуты: {@code id class style width height grow gap align justify padding margin if enabled bind
  * on-click tooltip} и атрибуты конкретного тега. Логика — через {@link Bindings}.
  */
@@ -111,6 +112,11 @@ public final class Markup {
             "slider", "progress", "ring", "color-picker", "fx", "input", "number", "color-field", "meta",
             "keybind", "date-picker", "calendar", "slot", "entity", "player", "item-view", "world-preview");
     private static final Set<String> RAW = Set.of("style", "markdown", "script", "blocks", "structure", "book");
+    /** 这些文本标签支持行内文本衬底，解析时需要保留行内节点两侧的空白。 */
+    private static final Set<String> TEXT_TAGS = Set.of("label", "span", "text", "h1", "h2", "h3",
+            "textbg", "text-bg", "text-background");
+    /** 文本衬底标签的别名。 */
+    private static final Set<String> TEXT_BG_TAGS = Set.of("textbg", "text-bg", "text-background");
     private static final Pattern TEMPLATE = Pattern.compile("\\{\\{\\s*([\\w.-]+)\\s*(?:\\|\\s*(\\w+)\\s*)?}}");
 
     static {
@@ -139,6 +145,9 @@ public final class Markup {
         tag("h1", (n, c) -> c.label(n, 1.8f));
         tag("h2", (n, c) -> c.label(n, 1.5f));
         tag("h3", (n, c) -> c.label(n, 1.25f));
+        for (String t : TEXT_BG_TAGS) {
+            tag(t, (n, c) -> c.textBackground(n));
+        }
         tag("p", (n, c) -> c.markdown(n));
         tag("markdown", (n, c) -> c.markdown(n));
         tag("button", (n, c) -> {
@@ -844,6 +853,8 @@ public final class Markup {
         final Map<String, String> attrs = new LinkedHashMap<>();
         final List<Node> children = new ArrayList<>();
         String text = "";
+        /** 文本节点的原始空白形式，供行内文本标签保持标签之间的空格。 */
+        String rawText;
         Node parent;
         private List<String> classes;
 
@@ -1005,11 +1016,14 @@ public final class Markup {
         }
         String t = decode(text.toString().replaceAll("\\s+", " "));
         text.setLength(0);
-        if (t.isBlank()) {
+        // 文本标签内的纯空白节点也要保留：它们决定 `<textbg>` 两侧的空格。
+        // 其他容器里的缩进空白仍直接丢弃，避免生成大量空标签。
+        if (t.isBlank() && !TEXT_TAGS.contains(cur.tag)) {
             return;
         }
         Node node = new Node("#text");
         node.text = t.trim();
+        node.rawText = t;
         node.parent = cur;
         cur.children.add(node);
     }
@@ -1066,6 +1080,9 @@ public final class Markup {
 
         UiElement build(Node n) {
             if (n.tag.equals("#text")) {
+                if (n.text.isEmpty()) {
+                    return null;
+                }
                 Node wrap = new Node("span");
                 wrap.parent = n.parent;
                 wrap.text = n.text;
@@ -1115,13 +1132,76 @@ public final class Markup {
             return container;
         }
 
-        Label label(Node n, float scale) {
+        UiElement label(Node n, float scale) {
+            if (hasTextBackground(n)) {
+                return inlineLabel(n, scale);
+            }
             Label l = new Label("");
             if (scale != 1f) {
                 l.scale(scale);
             }
             bindText(n, l::text);
             return l;
+        }
+
+        /** 文本衬底标签本身也是文本元素，可独立使用，也可嵌套在 label 等标签中。 */
+        TextBackground textBackground(Node n) {
+            TextBackground l = new TextBackground();
+            bindText(n, l::text);
+            return l;
+        }
+
+        /** 把包含 textbg 子标签的文本拆成行内标签，子标签自带 CSS 背景。 */
+        private UiElement inlineLabel(Node n, float scale) {
+            Panel row = Panel.box(FlexLayout.row().align(Align.CENTER));
+            // 与原 label 一样不拦截鼠标，避免改变外层行/按钮的点击行为。
+            row.setHitTestable(false);
+            List<Node> children = n.children;
+            for (int i = 0; i < children.size(); i++) {
+                Node child = children.get(i);
+                if (child.tag.equals("#text")) {
+                    String raw = child.rawText != null ? child.rawText : child.text;
+                    if (i == 0) {
+                        raw = raw.stripLeading();
+                    }
+                    if (i == children.size() - 1) {
+                        raw = raw.stripTrailing();
+                    }
+                    if (raw.isEmpty()) {
+                        continue;
+                    }
+                    Label text = new Label("");
+                    bindText(child, text::text, raw);
+                    row.addChild(text);
+                } else {
+                    UiElement built = build(child);
+                    if (built != null) {
+                        row.addChild(built);
+                    }
+                }
+            }
+            if (scale != 1f) {
+                scaleLabels(row, scale);
+            }
+            return row;
+        }
+
+        private static void scaleLabels(UiElement parent, float scale) {
+            for (UiElement child : parent.children()) {
+                if (child instanceof Label label) {
+                    label.scale(scale);
+                }
+                scaleLabels(child, scale);
+            }
+        }
+
+        private static boolean hasTextBackground(Node n) {
+            for (Node child : n.children) {
+                if (TEXT_BG_TAGS.contains(child.tag) || hasTextBackground(child)) {
+                    return true;
+                }
+            }
+            return false;
         }
 
         UiElement markdown(Node n) {
@@ -1222,7 +1302,7 @@ public final class Markup {
             }
             StringBuilder sb = new StringBuilder();
             for (Node c : n.children) {
-                if (c.tag.equals("#text")) {
+                if (c.tag.equals("#text") && !c.text.isEmpty()) {
                     if (sb.length() > 0) {
                         sb.append(' ');
                     }

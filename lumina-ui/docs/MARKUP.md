@@ -49,6 +49,7 @@ button.primary:hover { transform: scale(1.06); glow: 6px var(--accent); transiti
 | `panel` | панель с фоном темы | |
 | `scroll` | прокручиваемая колонка | |
 | `label` `span` `text`, `h1` `h2` `h3` | текст (заголовки крупнее) | шаблоны `{{…}}` |
+| `textbg` `text-bg` `text-background` | текст с CSS-фоном за символами; можно вкладывать в `label`/`span`/`text`/`h1`–`h3` | стилизуется CSS; `background-expand` и `background-offset` меняют только фон |
 | `p` | абзац; строчные `b strong i em u s del mark code a br item` становятся Markdown | |
 | `markdown` | Markdown-текст | `src="мод:путь.md"`, `on-link="open:$url"` |
 | `button` | кнопка | `on-click`, `sound="false"` |
@@ -81,6 +82,24 @@ button.primary:hover { transform: scale(1.06); glow: 6px var(--accent); transiti
 Общие атрибуты: `id`, `class`, `style="…"` (inline-CSS), `width`, `height`, `grow`, `gap`, `margin`, `padding`,
 `align`, `justify`, `direction`, `if`, `enabled`, `bind`, `on-click`, `on-hover`, `on-change`, `tooltip`.
 Классы добавляются к классу виджета, так что тема по-прежнему оформляет `button`, а CSS добавляет `button.primary`.
+
+### Подсветка текста
+
+`textbg` (синонимы `text-bg`, `text-background`) рисует CSS-фон за своим текстом; его можно вкладывать в `label`, `span`, `text`, `h1`–`h3`. Фон можно отдельно менять по размеру и сдвигать, не затрагивая текст:
+
+```html
+<style>
+  .hl {
+    background: #9be36f;
+    border-radius: 2px;
+    background-expand: 2px 4px 3px 4px; /* сверху справа снизу слева; отрицательные значения уменьшают */
+    background-offset: 1px -1px;       /* x y; сдвигает только фон */
+  }
+</style>
+<label>foo <textbg class="hl">selected</textbg> bar</label>
+```
+
+`background-expand` увеличивает или уменьшает только фон; `background-offset` сдвигает только фон. Текст и раскладка не меняются. Остальные CSS-свойства (`padding`, `border`, тени и т. д.) применяются к обычному прямоугольнику элемента.
 
 **Подсказки** — у любого тега: `tooltip="Сохранить мир\nCtrl+S"` (строки через `\n`, шаблоны `{{…}}` обновляются),
 `tooltip-markdown="**Алмаз**"` вместо текста, `tooltip-kind="modern"` (по умолчанию `vanilla` — как в игре),

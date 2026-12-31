@@ -34,6 +34,15 @@
   }
 }
 
+.settings-group-title textbg {
+  /* 背景大小：上 右 下 左，正值扩大，负值缩小 */
+  background-expand: -2px 0px;
+
+  /* 背景位置：x y，正值向右、向下 */
+  background-offset: 0.5px 2px;
+  border-radius: 1px;
+}
+
 .window {
   width: 100%;
   height: 100%;

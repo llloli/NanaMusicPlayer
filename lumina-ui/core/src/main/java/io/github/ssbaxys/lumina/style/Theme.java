@@ -193,6 +193,10 @@ public final class Theme {
                         .set(Styles.TRANSITION, new Transition(0.3f, Easing.OUT_CUBIC))
                         .build())
                 .put("label", Style.builder().build())
+                .put("textbg", Style.builder()
+                        .bind(Styles.BACKGROUND, Tokens.ACCENT,
+                                a -> Brush.solid(Color.withAlpha(a, 0x66)))
+                        .build())
                 .put("button", Style.builder()
                         .bind(Styles.BACKGROUND, Tokens.ACCENT, a -> Brush.vertical(a, Color.darken(a, 0.07f)))
                         .bind(Styles.RADIUS, Tokens.CORNER, c -> Radii.all(c * 0.6f))
