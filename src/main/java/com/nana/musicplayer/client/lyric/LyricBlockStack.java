@@ -284,7 +284,7 @@ final class LyricBlockStack {
 
     boolean isSettled() {
         for (int i = 0; i < offsets.length; i++) {
-            if (Math.abs(offsets[i]) >= 4f || Math.abs(velocities[i]) >= 20f) {
+            if (Math.abs(offsets[i]) >= 16f || Math.abs(velocities[i]) >= 60f) {
                 return false;
             }
         }

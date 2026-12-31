@@ -5108,6 +5108,7 @@ public final class PlayerWindow {
         seekBar.height(Dim.px(14));
         // 呼吸色每 125ms 才更新一档：给 0.2s 过渡，让两档之间平滑插值，避免一顿一顿。
         seekBar.setStyle(seekBar.inlineStyle().toBuilder()
+                .set(Styles.ACCENT_COLOR, cssColor("--nana-brand", 0xFF9F9F9F))
                 .set(Styles.TRANSITION, io.github.ssbaxys.lumina.style.Transition.of(0.2f))
                 .build());
         host.addChild(seekBar);
