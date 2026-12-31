@@ -10,7 +10,7 @@ Nana Music Player 是运行于 Minecraft 1.21.1 的 NeoForge 音乐播放器模�
 
 所有 QQ 音乐请求均由模组内直接完成，无需本地 Python 服务或额外 API 进程。
 
-**当前版本：1.1.0**  
+**当前版本：1.1.1**  
 **作者：[奈奈白花](https://github.com/llloli)**
 
 ## 功能
