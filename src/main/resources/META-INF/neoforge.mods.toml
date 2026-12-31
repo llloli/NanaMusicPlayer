@@ -5,7 +5,7 @@ issueTrackerURL = "https://github.com/llloli/NanaMusicPlayer/issues"
 
 [[mods]]
 modId = "nanamusicplayer"
-version = "1.1.0"
+version = "1.1.1"
 displayName = "Nana Music Player"
 authors = "Nana"
 logoFile = "logo.png"
