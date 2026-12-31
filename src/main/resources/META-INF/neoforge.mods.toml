@@ -1,7 +1,7 @@
 modLoader = "javafml"
 loaderVersion = "[4,)"
 license = "GPL-3.0-only"
-issueTrackerURL = "https://example.com/issues"
+issueTrackerURL = "https://github.com/llloli/NanaMusicPlayer/issues"
 
 [[mods]]
 modId = "nanamusicplayer"
