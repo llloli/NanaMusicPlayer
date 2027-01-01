@@ -7,14 +7,12 @@ in vec4 Color;
 uniform mat4 ModelViewMat;
 uniform mat4 ProjMat;
 
-out vec2 localPos;
 out vec2 clipPos;
 out vec4 vertexColor;
 
 void main() {
     gl_Position = ProjMat * ModelViewMat * vec4(Position, 1.0);
-    // UV0 是水珠包围盒内的 0..1 坐标；转成以水珠中心为原点的局部坐标。
-    localPos = UV0 * 2.0 - 1.0;
+    // 全屏四边形铺在窗口坐标系上；圆角遮罩使用同一组 Position.xy。
     clipPos = Position.xy;
     vertexColor = Color;
 }

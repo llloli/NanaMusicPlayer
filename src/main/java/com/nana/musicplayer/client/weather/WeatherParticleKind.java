@@ -5,7 +5,5 @@ public enum WeatherParticleKind {
     RAIN,
     SNOW,
     SPLASH,
-    WATER_DROP,
-    WATER_TRAIL,
     LIGHTNING
 }

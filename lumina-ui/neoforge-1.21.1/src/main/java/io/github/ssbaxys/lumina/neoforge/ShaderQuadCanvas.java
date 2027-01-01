@@ -34,6 +34,7 @@ public interface ShaderQuadCanvas {
     /**
      * 抓取当前主画面，供自定义光学着色器按屏幕 UV 采样。使用独立于圆角/裁剪快照槽的
      * 帧目标，不会改写裁剪栈持有的快照；返回的 TextureRef 只在当前这一帧有效。
+     * 帧纹理带 Mipmap，可在着色器里用 {@code textureLod} 按层级采样做低成本模糊。
      *
      * @return 帧纹理；后端不支持或抓取失败时返回 null
      */

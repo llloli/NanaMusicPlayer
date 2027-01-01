@@ -9,6 +9,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.PostChain;
 import net.minecraft.resources.ResourceLocation;
 import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL30;
 
 /**
  * Копии кадра для бэкенда: неразмытые снимки (точная маска скруглённого клипа) и размытая копия для
@@ -79,6 +80,9 @@ final class McFrameCapture {
         try {
             TextureTarget t = effectFrameTarget = ensure(effectFrameTarget, main);
             copy(main, t);
+            // 先把写目标切回主画面，再生成 Mipmap，避免纹理仍挂载在当前 FBO 上。
+            main.bindWrite(true);
+            mipmaps(t);
             if (effectFrameRef == null) {
                 effectFrameRef = new FrameTexture("luminaui:frame/effect", t);
             }
@@ -89,6 +93,17 @@ final class McFrameCapture {
         } finally {
             main.bindWrite(true);
         }
+    }
+
+    /**
+     * 为水痕等需要景深模糊的着色器生成 Mipmap。
+     * 拖尾可在片元着色器中直接按 LOD 采样，比多次采样成本低。
+     */
+    private static void mipmaps(TextureTarget t) {
+        GlStateManager._bindTexture(t.getColorTextureId());
+        GlStateManager._texParameter(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER,
+                GL11.GL_LINEAR_MIPMAP_LINEAR);
+        GL30.glGenerateMipmap(GL11.GL_TEXTURE_2D);
     }
 
     /** Размытая копия кадра; {@code radius} — в пикселях окна. */
