@@ -23,7 +23,10 @@ const float STATIC_DENSITY_A = 0.13;
 const float STATIC_DENSITY_B = 0.022;
 const float DROP_CELL_W = 0.080;
 const float DROP_CELL_H = 0.270;
-const float DROP_DENSITY = 0.42;
+const float DROP_DENSITY = 0.36;
+const float STREAM_CELL_W = 0.160;
+const float STREAM_DENSITY = 0.45;
+const float STREAM_ORIGIN_Y = -0.12;
 const float DROP_END_Y = 1.60;
 const float TRAIL_MAX = 0.18;
 const float EPSILON = 0.0012;
@@ -105,7 +108,7 @@ float staticField(vec2 p, float cell, float seed, float density, float lobeChanc
 // 单颗动态水珠的横向轨迹：随机倾斜 + 两段不同频率的摆动。
 // 头部沿这条轨迹滑落，拖尾则在同样的轨迹上按头部当前位置生成，因此不会是一排
 // 完全相同的竖直线。
-float dropPathX(float y, float trailStartY, float baseX, float lean,
+float waterPathX(float y, float trailStartY, float baseX, float lean,
         float waveAmp1, float waveFreq1, float wavePhase1,
         float waveAmp2, float waveFreq2, float wavePhase2) {
     float dy = y - trailStartY;
@@ -157,7 +160,7 @@ vec2 dynamicField(vec2 p, float time, float seed) {
         float waveAmp2 = mix(0.010, 0.030, hash21(id + 53.1)) * DROP_CELL_W;
         float waveFreq2 = mix(14.0, 28.0, hash21(id + 59.7));
         float wavePhase2 = hash21(id + 61.1) * TAU;
-        float headX = dropPathX(headY, trailStartY, baseX, lean,
+        float headX = waterPathX(headY, trailStartY, baseX, lean,
                 waveAmp1, waveFreq1, wavePhase1, waveAmp2, waveFreq2, wavePhase2);
         float headRadius = DROP_CELL_W * mix(0.07, 0.10, hash21(id + 9.1))
                 * max(grow, 0.001);
@@ -182,7 +185,7 @@ vec2 dynamicField(vec2 p, float time, float seed) {
                 float tailY = headY - trailLen;
                 float u = clamp((p.y - tailY) / trailLen, 0.0, 1.0);
                 float width = headRX * mix(0.34, 1.0, u);
-                float centerTrail = dropPathX(p.y, trailStartY, baseX, lean,
+                float centerTrail = waterPathX(p.y, trailStartY, baseX, lean,
                         waveAmp1, waveFreq1, wavePhase1,
                         waveAmp2, waveFreq2, wavePhase2);
                 float x = (localX - centerTrail) / max(width, 1e-4);
@@ -202,6 +205,49 @@ vec2 dynamicField(vec2 p, float time, float seed) {
     return vec2(max(height, trail), trail);
 }
 
+// 长水流层：独立竖向网格，每条水流贯穿整个画面。
+// 从窗外（屏幕上方）流入，沿玻璃蜿蜒后从下方流出，不在窗口中间凭空开始或结束。
+// 沿程高度脉冲以 flowSpeed 向下移动，部分水流带珠状节。
+vec2 streamField(vec2 p, float time, float seed) {
+    float columnCoord = p.x / STREAM_CELL_W;
+    float column = floor(columnCoord);
+    float localX = (columnCoord - column) * STREAM_CELL_W;
+    vec2 id = vec2(column, 11.3) + vec2(seed * 43.7, seed * 29.3);
+
+    if (hash21(id + 3.7) > STREAM_DENSITY) {
+        return vec2(0.0);
+    }
+
+    float baseX = STREAM_CELL_W * (0.5 + (hash21(id + 11.7) - 0.5) * 0.16);
+    float lean = (hash21(id + 13.1) - 0.5) * 0.06 * STREAM_CELL_W;
+    float waveAmp1 = mix(0.03, 0.08, hash21(id + 17.3)) * STREAM_CELL_W;
+    float waveFreq1 = mix(5.0, 12.0, hash21(id + 19.1));
+    float wavePhase1 = hash21(id + 23.7) * TAU;
+    float waveAmp2 = mix(0.012, 0.028, hash21(id + 29.3)) * STREAM_CELL_W;
+    float waveFreq2 = mix(11.0, 22.0, hash21(id + 31.9));
+    float wavePhase2 = hash21(id + 37.7) * TAU;
+    float centerX = waterPathX(p.y, STREAM_ORIGIN_Y, baseX, lean,
+            waveAmp1, waveFreq1, wavePhase1, waveAmp2, waveFreq2, wavePhase2);
+
+    float flowSpeed = mix(0.07, 0.20, hash21(id + 41.3));
+    float pulseFreq = mix(15.0, 28.0, hash21(id + 43.1));
+    float pulsePhase = (p.y - time * flowSpeed) * pulseFreq
+            + hash21(id + 47.9) * TAU;
+    float pulseShape = sin(pulsePhase);
+    float beadAmount = mix(0.0, 0.45, hash21(id + 61.7));
+    float beads = pow(max(pulseShape, 0.0), 6.0) * beadAmount;
+    float pulse = mix(0.72, 1.0, hash21(id + 53.3))
+            + mix(0.08, 0.22, hash21(id + 59.1)) * pulseShape + beads;
+
+    float width = mix(0.0026, 0.0058, hash21(id + 67.3))
+            * (0.78 + 0.22 * pulse);
+    float x = (localX - centerX) / max(width, 1e-4);
+    float section = max(0.0, 1.0 - x * x);
+    float streamHeight = mix(0.26, 0.46, hash21(id + 71.1));
+    float h = section * streamHeight * pulse;
+    return vec2(h, h);
+}
+
 // 所有水痕层的高度场；随机种子改变每个格子的存在性、偏移和形状。
 vec2 waterField(vec2 p, float time) {
     float h = staticField(p, STATIC_CELL_A, 3.1 + Seed * 61.7,
@@ -209,7 +255,9 @@ vec2 waterField(vec2 p, float time) {
     h += staticField(p + vec2(0.17, 0.11), STATIC_CELL_B, 19.3 + Seed * 44.9,
             STATIC_DENSITY_B, 0.35, 0.06, 0.12);
     vec2 dynamic = dynamicField(p, time, Seed);
-    return vec2(min(h + dynamic.x, 1.55), dynamic.y);
+    vec2 stream = streamField(p, time, Seed);
+    return vec2(min(h + dynamic.x + stream.x, 1.55),
+            max(dynamic.y, stream.y));
 }
 
 void main() {
