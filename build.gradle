@@ -8,7 +8,8 @@ version = project.mod_version
 group = project.mod_group_id
 
 base {
-    archivesName = project.mod_id
+    // 发布包名带上游戏版本与加载器，便于与其他版本区分。
+    archivesName = "${project.mod_id}-${project.minecraft_version}-neoforge"
 }
 
 java {
