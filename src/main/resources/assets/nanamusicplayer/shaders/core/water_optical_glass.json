@@ -1,0 +1,14 @@
+{
+    "vertex": "nanamusicplayer:water_pass",
+    "fragment": "nanamusicplayer:water_optical_glass",
+    "attributes": [ "Position", "UV0", "Color" ],
+    "samplers": [
+        { "name": "Sampler0" },
+        { "name": "Sampler1" },
+        { "name": "Sampler2" }
+    ],
+    "uniforms": [
+        { "name": "Aspect", "type": "float", "count": 1, "values": [ 1.0 ] },
+        { "name": "Film", "type": "float", "count": 1, "values": [ 1.0 ] }
+    ]
+}

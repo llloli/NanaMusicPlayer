@@ -1,5 +1,6 @@
 package io.github.ssbaxys.lumina.neoforge;
 
+import com.mojang.blaze3d.pipeline.RenderTarget;
 import io.github.ssbaxys.lumina.render.TextureRef;
 import net.minecraft.client.renderer.ShaderInstance;
 
@@ -32,6 +33,12 @@ public interface ShaderQuadCanvas {
                         Consumer<ShaderInstance> configure);
 
     /**
+     * 把当前画布的待提交批处理立即刷到主画面，但不进行离屏绘制或裁剪栈切换。
+     * 供需要在抓帧前确保所有背景内容已经落盘的通道使用。
+     */
+    void flushCanvas();
+
+    /**
      * 抓取当前主画面，供自定义光学着色器按屏幕 UV 采样。使用独立于圆角/裁剪快照槽的
      * 帧目标，不会改写裁剪栈持有的快照；返回的 TextureRef 只在当前这一帧有效。
      * 帧纹理带 Mipmap，可在着色器里用 {@code textureLod} 按层级采样做低成本模糊。
@@ -40,9 +47,24 @@ public interface ShaderQuadCanvas {
      */
     TextureRef captureEffectFrame();
 
+    /** 只抓取当前主画面的第 0 级纹理，不生成 Mipmap；供不依赖 LOD 的后处理使用。 */
+    TextureRef captureEffectFrameNoMip();
+
     /**
      * 把 {@link #captureEffectFrame()} 返回的帧纹理绑定到指定纹理单元。
      * 只能在着色器绘制回调里调用，绘制结束后由 Canvas 恢复自己的纹理状态。
      */
     boolean bindEffectFrameTexture(TextureRef frame, int textureUnit);
+
+    /**
+     * 把当前画布先刷到主画面，然后用一个全屏四边形绘制到指定离屏目标。
+     *
+     * <p>该接口供多通道后处理使用：例如水痕先渲染镜头/玻璃高度场，再在光学通道中读取抓帧。
+     * {@code shader} 的顶点着色器应直接使用 {@code Position.xy} 作为 NDC 坐标（不要乘
+     * {@code ModelViewMat/ProjMat}）。{@code source} 若非空，会先绑定到 Sampler0；其余纹理由
+     * {@code configure} 自行绑定。目标会关闭混合和深度测试，避免离屏结果与旧内容混在一起。
+     * 返回前会恢复调用前的帧缓冲、视口、裁剪、混合与 Shader 纹理绑定。</p>
+     */
+    void renderEffectPass(ShaderInstance shader, RenderTarget target, TextureRef source,
+                          Consumer<ShaderInstance> configure);
 }

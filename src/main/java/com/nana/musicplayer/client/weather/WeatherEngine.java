@@ -34,11 +34,12 @@ public final class WeatherEngine {
     private float accumulator;
 
     public WeatherEngine() {
+        // 水痕雾气要作为最底层背景处理器：先给背景加雾，再让云/日光/压暗和主内容绘制在上层。
+        effects.add(new WaterFilmEffect());
         effects.add(new CloudEffect());
         effects.add(new SunFlareEffect());
         effects.add(new PrecipitationEffect("rain", WeatherParticleKind.RAIN));
         effects.add(new PrecipitationEffect("snow", WeatherParticleKind.SNOW));
-        effects.add(new WaterFilmEffect());
         lightning = new LightningEffect();
         effects.add(lightning);
     }
@@ -126,10 +127,11 @@ public final class WeatherEngine {
         return height;
     }
 
-    /** 场景层当前是否有可绘制内容（云、晴天白天太阳星芒/日晕和镜头光晕、压暗、底边积雪、落雷；都在主界面之下）。 */
+    /** 场景层当前是否有可绘制内容（背景薄雾、云、晴天白天太阳星芒/日晕和镜头光晕、压暗、底边积雪、落雷；都在主界面之下）。 */
     public boolean hasSceneContent() {
         WeatherChannels c = channels;
-        return c.clearCloudWeight() > 0.001f
+        return c.waterFilmWeight() > 0.001f
+                || c.clearCloudWeight() > 0.001f
                 || c.overcastCloudWeight() > 0.001f
                 || c.dimWeight() > 0.001f
                 || c.lightningWeight() > 0.001f

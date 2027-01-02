@@ -1,5 +1,6 @@
 package io.github.ssbaxys.lumina.neoforge;
 
+import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferBuilder;
@@ -29,6 +30,8 @@ import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.world.item.ItemStack;
 import org.joml.Matrix4f;
 import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL13;
+import org.lwjgl.opengl.GL30;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -185,8 +188,12 @@ final class McCanvas extends AbstractCanvas implements ShaderQuadCanvas {
         // 默认的 2D 纹理自动绑到单位 0（例如使用 3D 噪声纹理时）。
         // 这里必须用有效的空纹理 0，不能写 -1：立即绘制路径会把 RenderSystem 的
         // 纹理 ID 交给 glBindTexture，-1 会被驱动判为无效纹理名并刷 GL_INVALID_OPERATION。
-        int previousTexture0 = RenderSystem.getShaderTexture(0);
-        RenderSystem.setShaderTexture(0, 0);
+        int previousActiveTexture = GL11.glGetInteger(GL13.GL_ACTIVE_TEXTURE);
+        int[] previousTextures = new int[4];
+        for (int i = 0; i < previousTextures.length; i++) {
+            previousTextures[i] = RenderSystem.getShaderTexture(i);
+            RenderSystem.setShaderTexture(i, 0);
+        }
         try {
             if (configure != null) {
                 configure.accept(shader);
@@ -201,13 +208,27 @@ final class McCanvas extends AbstractCanvas implements ShaderQuadCanvas {
             bb.addVertex(m, x1, y0, 0f).setUv(u1, v0).setColor(color);
             draw(bb);
         } finally {
-            RenderSystem.setShaderTexture(0, previousTexture0);
+            for (int i = 0; i < previousTextures.length; i++) {
+                RenderSystem.setShaderTexture(i, previousTextures[i]);
+            }
+            GL13.glActiveTexture(previousActiveTexture);
         }
+    }
+
+    @Override
+    public void flushCanvas() {
+        syncCanvasClip();
+        flushQuads();
     }
 
     @Override
     public TextureRef captureEffectFrame() {
         return frames.effectFrame();
+    }
+
+    @Override
+    public TextureRef captureEffectFrameNoMip() {
+        return frames.effectFrame(false);
     }
 
     @Override
@@ -217,6 +238,90 @@ final class McCanvas extends AbstractCanvas implements ShaderQuadCanvas {
             return true;
         }
         return false;
+    }
+
+    @Override
+    public void renderEffectPass(ShaderInstance shader, RenderTarget target, TextureRef source,
+                                 Consumer<ShaderInstance> configure) {
+        if (shader == null || target == null || target.width <= 0 || target.height <= 0) {
+            return;
+        }
+        // 先把当前 Canvas 的待提交内容刷到主画面，避免离屏绘制期间 Tesselator 或裁剪状态串台。
+        syncCanvasClip();
+        flushQuads();
+        clearDepth();
+
+        int previousFbo = GL11.glGetInteger(GL30.GL_FRAMEBUFFER_BINDING);
+        int[] previousViewport = new int[4];
+        GL11.glGetIntegerv(GL11.GL_VIEWPORT, previousViewport);
+        int[] previousScissor = new int[4];
+        GL11.glGetIntegerv(GL11.GL_SCISSOR_BOX, previousScissor);
+        boolean previousScissorEnabled = GL11.glIsEnabled(GL11.GL_SCISSOR_TEST);
+        boolean previousBlendEnabled = GL11.glIsEnabled(GL11.GL_BLEND);
+        boolean previousDepthEnabled = GL11.glIsEnabled(GL11.GL_DEPTH_TEST);
+        boolean previousCullEnabled = GL11.glIsEnabled(GL11.GL_CULL_FACE);
+        int previousActiveTexture = GL11.glGetInteger(GL13.GL_ACTIVE_TEXTURE);
+        int[] previousTextures = new int[4];
+        for (int i = 0; i < previousTextures.length; i++) {
+            previousTextures[i] = RenderSystem.getShaderTexture(i);
+        }
+
+        try {
+            target.bindWrite(true);
+            GL11.glDisable(GL11.GL_SCISSOR_TEST);
+            GL11.glDisable(GL11.GL_CULL_FACE);
+            RenderSystem.disableBlend();
+            RenderSystem.disableDepthTest();
+            RenderSystem.colorMask(true, true, true, true);
+            for (int i = 0; i < previousTextures.length; i++) {
+                RenderSystem.setShaderTexture(i, 0);
+            }
+            if (source instanceof McFrameCapture.FrameTexture frameTexture) {
+                RenderSystem.setShaderTexture(0, frameTexture.target().getColorTextureId());
+            }
+            RenderSystem.setShader(() -> shader);
+            if (configure != null) {
+                configure.accept(shader);
+            }
+            // 通道顶点着色器直接输出 NDC；这里提交覆盖整张目标纹理的四边形。
+            BufferBuilder bb = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS,
+                    DefaultVertexFormat.POSITION_TEX_COLOR);
+            bb.addVertex(-1f, -1f, 0f).setUv(0f, 0f).setColor(0xFFFFFFFF);
+            bb.addVertex(-1f, 1f, 0f).setUv(0f, 1f).setColor(0xFFFFFFFF);
+            bb.addVertex(1f, 1f, 0f).setUv(1f, 1f).setColor(0xFFFFFFFF);
+            bb.addVertex(1f, -1f, 0f).setUv(1f, 0f).setColor(0xFFFFFFFF);
+            draw(bb);
+        } finally {
+            for (int i = 0; i < previousTextures.length; i++) {
+                RenderSystem.setShaderTexture(i, previousTextures[i]);
+            }
+            GL13.glActiveTexture(previousActiveTexture);
+            GlStateManager._glBindFramebuffer(GL30.GL_FRAMEBUFFER, previousFbo);
+            GlStateManager._viewport(previousViewport[0], previousViewport[1],
+                    previousViewport[2], previousViewport[3]);
+            GL11.glScissor(previousScissor[0], previousScissor[1],
+                    previousScissor[2], previousScissor[3]);
+            if (previousScissorEnabled) {
+                GL11.glEnable(GL11.GL_SCISSOR_TEST);
+            } else {
+                GL11.glDisable(GL11.GL_SCISSOR_TEST);
+            }
+            if (previousBlendEnabled) {
+                RenderSystem.enableBlend();
+            } else {
+                RenderSystem.disableBlend();
+            }
+            if (previousDepthEnabled) {
+                RenderSystem.enableDepthTest();
+            } else {
+                RenderSystem.disableDepthTest();
+            }
+            if (previousCullEnabled) {
+                GL11.glEnable(GL11.GL_CULL_FACE);
+            } else {
+                GL11.glDisable(GL11.GL_CULL_FACE);
+            }
+        }
     }
 
     private static void draw(BufferBuilder bb) {

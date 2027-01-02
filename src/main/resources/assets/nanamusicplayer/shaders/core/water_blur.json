@@ -1,0 +1,14 @@
+{
+    "vertex": "nanamusicplayer:water_pass",
+    "fragment": "nanamusicplayer:water_blur",
+    "attributes": [ "Position", "UV0", "Color" ],
+    "samplers": [
+        { "name": "Sampler0" }
+    ],
+    "uniforms": [
+        { "name": "Direction", "type": "float", "count": 2, "values": [ 1.0, 0.0 ] },
+        { "name": "Resolution", "type": "float", "count": 2, "values": [ 1.0, 1.0 ] },
+        { "name": "FrameHeight", "type": "float", "count": 1, "values": [ 1080.0 ] },
+        { "name": "SampleScale", "type": "float", "count": 1, "values": [ 1.0 ] }
+    ]
+}

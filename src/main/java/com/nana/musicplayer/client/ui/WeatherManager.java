@@ -9,6 +9,7 @@ import com.nana.musicplayer.client.weather.WeatherReading;
 import com.nana.musicplayer.client.weather.WeatherResolver;
 import com.nana.musicplayer.client.weather.WeatherSensor;
 import com.nana.musicplayer.client.weather.WeatherTags;
+import com.nana.musicplayer.client.weather.render.WaterFilmRenderer;
 import com.nana.musicplayer.config.MusicPlayerConfig;
 import io.github.ssbaxys.lumina.layout.Dim;
 import io.github.ssbaxys.lumina.layout.LayoutParams;
@@ -136,6 +137,7 @@ final class WeatherManager {
         }
         setVisibleIfChanged(sceneHost, false);
         setVisibleIfChanged(overlayHost, false);
+        WaterFilmRenderer.dispose();
         engine = null;
         sceneLayer = null;
         overlayLayer = null;
