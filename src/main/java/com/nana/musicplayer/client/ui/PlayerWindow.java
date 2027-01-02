@@ -747,6 +747,9 @@ public final class PlayerWindow {
         }
         Toast.tick();
         placeSettingsCard();
+        if (ACCENT_PICKER_OPEN.peek()) {
+            placeAccentPicker();
+        }
         if (ABOUT_OPEN.peek()) {
             placeAboutCard();
         }
@@ -826,7 +829,7 @@ public final class PlayerWindow {
             return;
         }
         breathStep = step;
-        int brand = cssColor("--nana-brand", 0xFF9F9F9F);
+        int brand = accentColor();
         float t = (float) ((Math.sin(step / 24.0 * Math.PI * 2.0) + 1.0) / 2.0);
         int accent = Color.lerp(Color.darken(brand, 0.05f), Color.lighten(brand, 0.05f), t);
         seekBar.setStyle(seekBar.inlineStyle().toBuilder()
@@ -1095,6 +1098,15 @@ public final class PlayerWindow {
     private static final Signal<Boolean> SETTINGS_PLAYLIST = Signal.of(false);
     private static boolean daily30Focused;
     static final Signal<Float> BACKGROUND_BLUR = Signal.of(0f);
+    private static final Signal<Boolean> ACCENT_PICKER_OPEN = Signal.of(false);
+    private static final Signal<Integer> ACCENT_PICKER_COLOR = Signal.of(0xFFFFFFFF);
+    private static boolean closingAccentPicker;
+    /** 设置页 UI 强调色的预设顺序；第一个灰色就是此前主界面的默认强调色。 */
+    private static final String[] ACCENT_PRESET_IDS =
+            {"gray", "white", "red", "yellow", "green", "purple"};
+    private static final int[] ACCENT_PRESET_COLORS =
+            {0xFF9F9F9F, 0xFFFFFFFF, 0xFFFF5A5A, 0xFFFFD43B, 0xFF4CAF50, 0xFFA855F7};
+    private static final String ACCENT_PRESET_CUSTOM = "custom";
     private static final Signal<Boolean> WEATHER_EFFECTS_ENABLED = Signal.of(true);
     /** 歌词颜色是否跟随当前封面取色（与配置同步）。 */
     private static final Signal<Boolean> LYRIC_FOLLOW_COVER = Signal.of(true);
@@ -2029,7 +2041,8 @@ public final class PlayerWindow {
                                       VirtualList.RowState row) {
         boolean selected = player.id() != null && player.id().equals(shareSelected);
         if (selected) {
-            canvas.fillRoundRect(x, y, w, h, Radii.all(5f), Brush.solid(ROW_SELECTED));
+            canvas.fillRoundRect(x, y, w, h, Radii.all(5f),
+                    Brush.solid(Color.withAlpha(accentColor(), 0x29)));
         } else if (row.hovered()) {
             canvas.fillRoundRect(x, y, w, h, Radii.all(5f), Brush.solid(ROW_HOVER));
         }
@@ -3329,6 +3342,14 @@ public final class PlayerWindow {
         return SETTINGS_CACHE;
     }
 
+    public static Signal<Boolean> accentPickerOpen() {
+        return ACCENT_PICKER_OPEN;
+    }
+
+    public static Signal<Integer> accentPickerColor() {
+        return ACCENT_PICKER_COLOR;
+    }
+
     public static Signal<Boolean> settingsLyric() {
         return SETTINGS_LYRIC;
     }
@@ -3576,6 +3597,178 @@ public final class PlayerWindow {
         }
     }
 
+    /** 当前主题强调色（不透明 ARGB）。 */
+    static int accentColor() {
+        return 0xFF000000 | com.nana.musicplayer.config.MusicPlayerConfig.uiAccentColor();
+    }
+
+    /** 点击预设色块后立即切换全局强调色并持久化。 */
+    public static void selectAccentPreset(String preset) {
+        String id = preset == null ? "gray" : preset.trim().toLowerCase(java.util.Locale.ROOT);
+        int color = 0;
+        for (int i = 0; i < ACCENT_PRESET_IDS.length; i++) {
+            if (ACCENT_PRESET_IDS[i].equals(id)) {
+                color = ACCENT_PRESET_COLORS[i];
+                break;
+            }
+        }
+        if (color == 0) {
+            return;
+        }
+        applyAccentSelection(color, id,
+                com.nana.musicplayer.config.MusicPlayerConfig.uiAccentCustomColor());
+    }
+
+    private static void applyAccentSelection(int color, String preset, int customColor) {
+        com.nana.musicplayer.config.MusicPlayerConfig.setUiAccentSelection(
+                color & 0xFFFFFF, preset, customColor & 0xFFFFFF);
+        ACCENT_PICKER_OPEN.set(false);
+        closingAccentPicker = false;
+        rebuildPlayerScreen();
+    }
+
+    /** 打开自定义强调色调色板，初始值取上次自定义颜色。 */
+    public static void openAccentPicker() {
+        if (ACCENT_PICKER_OPEN.peek() || closingAccentPicker) {
+            return;
+        }
+        ACCENT_PICKER_COLOR.set(0xFF000000
+                | com.nana.musicplayer.config.MusicPlayerConfig.uiAccentCustomColor());
+        ACCENT_PICKER_OPEN.set(true);
+        closingAccentPicker = false;
+        placeAccentPicker();
+        UiElement card = find("accent-picker-card");
+        if (card != null) {
+            card.stopAnimations();
+            card.animate(Styles.OPACITY).from(0f).to(1f)
+                    .duration(0.16f).ease(Easing.OUT_CUBIC).play();
+            card.animate(Styles.SCALE).from(0.94f).to(1f)
+                    .duration(0.16f).ease(Easing.OUT_BACK).play();
+        }
+    }
+
+    public static void closeAccentPicker() {
+        closeAccentPicker(null);
+    }
+
+    /** 弹窗关闭动画结束后再执行 {@code afterClose}，用于确认颜色后延迟重建界面。 */
+    private static void closeAccentPicker(Runnable afterClose) {
+        if (!ACCENT_PICKER_OPEN.peek() || closingAccentPicker) {
+            return;
+        }
+        closingAccentPicker = true;
+        UiElement card = find("accent-picker-card");
+        if (card == null) {
+            ACCENT_PICKER_OPEN.set(false);
+            closingAccentPicker = false;
+            if (afterClose != null) {
+                afterClose.run();
+            }
+            return;
+        }
+        card.stopAnimations();
+        card.animate(Styles.SCALE).from(1f).to(0.94f)
+                .duration(0.12f).ease(Easing.IN_CUBIC).play();
+        card.animate(Styles.OPACITY).from(1f).to(0f)
+                .duration(0.12f).ease(Easing.IN_CUBIC)
+                .onFinish(() -> {
+                    ACCENT_PICKER_OPEN.set(false);
+                    closingAccentPicker = false;
+                    card.stopAnimations();
+                    card.clearAnimatedStyle(Styles.OPACITY);
+                    card.clearAnimatedStyle(Styles.SCALE);
+                    if (afterClose != null) {
+                        afterClose.run();
+                    }
+                }).play();
+    }
+
+    /** 确认自定义颜色：同时更新主强调色、所选 preset 和 add 图标背景色。 */
+    public static void confirmAccentPicker() {
+        if (!ACCENT_PICKER_OPEN.peek() || closingAccentPicker) {
+            return;
+        }
+        int color = ACCENT_PICKER_COLOR.peek() == null
+                ? 0xFFFFFFFF : ACCENT_PICKER_COLOR.peek() | 0xFF000000;
+        final int chosen = color;
+        closeAccentPicker(() -> applyAccentSelection(chosen, ACCENT_PRESET_CUSTOM, chosen));
+    }
+
+    /** 按当前配置刷新设置页中的色块、选中圈和自定义 add 图标背景。 */
+    private static void syncAccentSwatches() {
+        String selected = com.nana.musicplayer.config.MusicPlayerConfig.uiAccentPreset();
+        boolean valid = ACCENT_PRESET_CUSTOM.equals(selected);
+        for (String id : ACCENT_PRESET_IDS) {
+            if (id.equals(selected)) {
+                valid = true;
+                break;
+            }
+        }
+        if (!valid) {
+            int accent = com.nana.musicplayer.config.MusicPlayerConfig.uiAccentColor();
+            selected = ACCENT_PRESET_CUSTOM;
+            for (int i = 0; i < ACCENT_PRESET_COLORS.length; i++) {
+                if ((ACCENT_PRESET_COLORS[i] & 0xFFFFFF) == accent) {
+                    selected = ACCENT_PRESET_IDS[i];
+                    break;
+                }
+            }
+        }
+        for (int i = 0; i < ACCENT_PRESET_IDS.length; i++) {
+            UiElement swatch = find("accent-swatch-" + ACCENT_PRESET_IDS[i]);
+            if (swatch == null) {
+                continue;
+            }
+            boolean chosen = ACCENT_PRESET_IDS[i].equals(selected);
+            swatch.setStyleClass("accent-swatch" + (chosen ? " selected" : ""));
+            swatch.setStyle(swatch.inlineStyle().toBuilder()
+                    .set(Styles.BACKGROUND, Brush.solid(ACCENT_PRESET_COLORS[i]))
+                    .build());
+            UiElement check = find("accent-yes-" + ACCENT_PRESET_IDS[i]);
+            if (check != null) {
+                check.setVisible(chosen);
+            }
+        }
+        UiElement custom = find("accent-swatch-custom");
+        if (custom != null) {
+            boolean chosen = ACCENT_PRESET_CUSTOM.equals(selected);
+            custom.setStyleClass("accent-swatch" + (chosen ? " selected" : ""));
+            custom.setStyle(custom.inlineStyle().toBuilder()
+                    .set(Styles.BACKGROUND, Brush.solid(0xFF000000
+                            | com.nana.musicplayer.config.MusicPlayerConfig.uiAccentCustomColor()))
+                    .build());
+        }
+    }
+
+    private static void placeAccentPicker() {
+        UiElement card = find("accent-picker-card");
+        if (card == null || card.parent() == null) {
+            return;
+        }
+        UiElement parent = card.parent();
+        if (parent.width() <= 0f || parent.height() <= 0f) {
+            return;
+        }
+        card.measure(parent.width(), parent.height());
+        float width = card.measuredWidth();
+        float height = card.measuredHeight();
+        if (width <= 0f || height <= 0f) {
+            return;
+        }
+        var params = card.layoutParams();
+        float left = (parent.width() - width) / 2f;
+        float top = (parent.height() - height) / 2f;
+        if (Math.abs(params.left - left) < 0.5f && Math.abs(params.top - top) < 0.5f) {
+            return;
+        }
+        params.absolute = true;
+        params.right = Float.NaN;
+        params.bottom = Float.NaN;
+        params.left = left;
+        params.top = top;
+        card.invalidateLayout();
+    }
+
     private static void ensureSettingsIndicator() {
         UiElement host = find("settings-indicator-host");
         if (host == null || settingsIndicator != null) {
@@ -3782,7 +3975,8 @@ public final class PlayerWindow {
     public static boolean hasPopupOpen() {
         return LOGOUT_OPEN.peek() || SETTINGS_OPEN.peek() || ABOUT_OPEN.peek()
                 || MENU_OPEN.peek() || PROFILE_OPEN.peek() || VOLUME_OPEN.peek()
-                || QUEUE_OPEN.peek() || MESSAGE_OPEN.peek() || SHARE_CARD_OPEN.peek();
+                || QUEUE_OPEN.peek() || MESSAGE_OPEN.peek() || SHARE_CARD_OPEN.peek()
+                || ACCENT_PICKER_OPEN.peek();
     }
 
     /** 右键菜单的触发条件：主界面之外的各种弹窗 / 浮层都没有打开。 */
@@ -3807,6 +4001,10 @@ public final class PlayerWindow {
         }
         if (ABOUT_OPEN.peek()) {
             closeAbout();
+            return true;
+        }
+        if (ACCENT_PICKER_OPEN.peek()) {
+            closeAccentPicker();
             return true;
         }
         if (SETTINGS_OPEN.peek()) {
@@ -4185,6 +4383,8 @@ public final class PlayerWindow {
         }
         cancelKeyCapture();
         closingSettings = true;
+        ACCENT_PICKER_OPEN.set(false);
+        closingAccentPicker = false;
         UiElement card = find("settings-card");
         if (card == null) {
             SETTINGS_OPEN.set(false);
@@ -4606,6 +4806,11 @@ public final class PlayerWindow {
         setText("customZoom-value", String.format("%.2fx", CUSTOM_ZOOM.peek()));
         APP_TITLE.set(com.nana.musicplayer.config.MusicPlayerConfig.appTitle());
         setText("app-title", APP_TITLE.peek());
+        ACCENT_PICKER_OPEN.set(false);
+        closingAccentPicker = false;
+        ACCENT_PICKER_COLOR.set(0xFF000000
+                | com.nana.musicplayer.config.MusicPlayerConfig.uiAccentCustomColor());
+        syncAccentSwatches();
         WEATHER_EFFECTS_ENABLED.set(
                 com.nana.musicplayer.config.MusicPlayerConfig.weatherEffectsEnabled());
         // 元素是全新的：强制每帧同步重新绘制图标和正在播放文本。
@@ -5108,7 +5313,7 @@ public final class PlayerWindow {
         seekBar.height(Dim.px(14));
         // 呼吸色每 125ms 才更新一档：给 0.2s 过渡，让两档之间平滑插值，避免一顿一顿。
         seekBar.setStyle(seekBar.inlineStyle().toBuilder()
-                .set(Styles.ACCENT_COLOR, cssColor("--nana-brand", 0xFF9F9F9F))
+                .set(Styles.ACCENT_COLOR, accentColor())
                 .set(Styles.TRANSITION, io.github.ssbaxys.lumina.style.Transition.of(0.2f))
                 .build());
         host.addChild(seekBar);
@@ -5727,9 +5932,7 @@ public final class PlayerWindow {
     /** 歌曲列表和正在播放队列共用的 VIP 标签文字颜色。 */
     private static final int VIP_BADGE_COLOR = 0xFFE6A23C;
     static final int MUTED_COLOR = 0xFF7A7A7A;
-    private static final int BRAND_COLOR = 0xFF9F9F9F;
     static final int ROW_HOVER = 0x0A000000;
-    private static final int ROW_SELECTED = 0x299F9F9F;
     /** 歌曲行的“更多”图标（取代旧的时长文本）。 */
     private static final String MORE_ICON =
             "nanamusicplayer:textures/gui/icons/more.png";
@@ -5750,14 +5953,15 @@ public final class PlayerWindow {
                 float left = 1f - (now - (flashUntil - FLASH_DURATION)) / (float) FLASH_DURATION;
                 int alpha = Math.round(0x99 * Math.max(0f, Math.min(1f, left)));
                 canvas.fillRoundRect(x, y, w, h, Radii.all(5f),
-                        Brush.solid(Color.withAlpha(BRAND_COLOR, alpha)));
+                        Brush.solid(Color.withAlpha(accentColor(), alpha)));
             }
         }
         boolean playing = song.mid().equals(playingMid());
         if (playing) {
             // 磨砂高亮条由 songHighlight 绘制（它在行之间滑动）。
         } else if (row.selected()) {
-            canvas.fillRoundRect(x, y, w, h, Radii.all(5f), Brush.solid(ROW_SELECTED));
+            canvas.fillRoundRect(x, y, w, h, Radii.all(5f),
+                    Brush.solid(Color.withAlpha(accentColor(), 0x29)));
         } else if (row.hovered()) {
             canvas.fillRoundRect(x, y, w, h, Radii.all(5f), Brush.solid(ROW_HOVER));
         }

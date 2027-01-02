@@ -1,12 +1,15 @@
 package com.nana.musicplayer.client.ui;
 
+import com.nana.musicplayer.music.CoverColors;
 import io.github.ssbaxys.lumina.layout.Dim;
 import io.github.ssbaxys.lumina.node.UiElement;
 import io.github.ssbaxys.lumina.render.Brush;
+import io.github.ssbaxys.lumina.render.Color;
 import io.github.ssbaxys.lumina.render.TextureRef;
 import io.github.ssbaxys.lumina.style.Styles;
 import net.minecraft.client.Minecraft;
 
+import java.awt.image.BufferedImage;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -15,17 +18,19 @@ import java.util.concurrent.ConcurrentHashMap;
  * 以及配套的玻璃卡片样式。
  */
 final class BackgroundManager {
-    private record BackgroundTexture(TextureRef texture, float aspect) {
+    private record BackgroundTexture(TextureRef texture, float aspect, int tailColor) {
     }
 
     private record PreparedBackground(io.github.ssbaxys.lumina.render.Images.Pixels pixels,
-                                      float aspect) {
+                                      float aspect, int tailColor) {
     }
 
     private static final Map<String, BackgroundTexture> TEXTURES = new ConcurrentHashMap<>();
     private static String pendingKey;
     private static int generation;
     private static BackgroundLayer layer;
+    /** 进度条尾端渐变使用的背景取色；无背景图时为白色。 */
+    private static volatile int progressTailColor = 0xFFFFFFFF;
 
     private BackgroundManager() {
     }
@@ -59,6 +64,11 @@ final class BackgroundManager {
         syncBackgroundBounds();
     }
 
+    /** 进度条尾端渐变的右端颜色；没有背景图时固定为白色。 */
+    static int progressTailColor() {
+        return progressTailColor;
+    }
+
     public static void clearBackground() {
         java.util.concurrent.CompletableFuture.runAsync(() -> {
             try {
@@ -85,6 +95,7 @@ final class BackgroundManager {
                 layer.setVisible(false);
                 layer = null;
             }
+            progressTailColor = 0xFFFFFFFF;
             refreshBackgroundSettings();
             applyCardBackground(false, 0f);
             Toast.show("背景已清除");
@@ -197,9 +208,10 @@ final class BackgroundManager {
                 var source = io.github.ssbaxys.lumina.render.Images.decode(bytes);
                 float aspect = source.height() > 0
                         ? source.width() / (float) source.height() : 1f;
+                int tailColor = tailColorFor(source);
                 var blurred = gaussianBlur(source, blur);
-                // 解码和模糊在工作线程完成；纹理上传必须在渲染线程执行。
-                return new PreparedBackground(blurred, aspect);
+                // 解码、取色和模糊在工作线程完成；纹理上传必须在渲染线程执行。
+                return new PreparedBackground(blurred, aspect, tailColor);
             } catch (Exception error) {
                 return null;
             }
@@ -214,7 +226,8 @@ final class BackgroundManager {
                 if (texture == null) {
                     return;
                 }
-                BackgroundTexture loaded = new BackgroundTexture(texture, prepared.aspect());
+                BackgroundTexture loaded = new BackgroundTexture(texture, prepared.aspect(),
+                        prepared.tailColor());
                 TEXTURES.put(path, loaded);
                 showBackgroundLayer(loaded);
                 applyCardBackground(true,
@@ -240,6 +253,7 @@ final class BackgroundManager {
             layer.texture(loaded.texture());
             layer.aspect(loaded.aspect());
         }
+        progressTailColor = loaded.tailColor();
         syncBackgroundBounds();
         layer.setVisible(true);
     }
@@ -273,6 +287,38 @@ final class BackgroundManager {
         layer.height(Dim.px(height));
         layer.radii(window.computedStyle().get(Styles.RADIUS));
         layer.invalidateLayout();
+    }
+
+    /** 取背景图主色并按 50% 提亮，作为进度条尾端渐变的目标色。 */
+    private static int tailColorFor(io.github.ssbaxys.lumina.render.Images.Pixels source) {
+        try {
+            int sw = source.width();
+            int sh = source.height();
+            if (sw <= 0 || sh <= 0) {
+                return 0xFFFFFFFF;
+            }
+            // 取 64×64 的缩略采样再走封面主色提取，避免在后台线程复制整张 4K 图。
+            int tw = Math.min(64, sw);
+            int th = Math.min(64, sh);
+            int[] sample = new int[tw * th];
+            int[] argb = source.argb();
+            for (int y = 0; y < th; y++) {
+                int sy = Math.min(sh - 1, y * sh / th);
+                for (int x = 0; x < tw; x++) {
+                    int sx = Math.min(sw - 1, x * sw / tw);
+                    sample[y * tw + x] = argb[sy * sw + sx];
+                }
+            }
+            BufferedImage image = new BufferedImage(tw, th, BufferedImage.TYPE_INT_ARGB);
+            image.setRGB(0, 0, tw, th, sample, 0, tw);
+            int base = 0xFF000000 | CoverColors.forImage(image);
+            // 背景取色提高 20% 饱和度，再与白色混合 50% 提亮；直接提高 OKLCH 明度会把
+            // 浅色背景截成纯白，导致“背景取色”失去意义。
+            base = Color.saturate(base, 0.50f);
+            return Color.mix(base, 0xFFFFFFFF, 0.5f) | 0xFF000000;
+        } catch (Throwable error) {
+            return 0xFFFFFFFF;
+        }
     }
 
     /** 先降采样，再做可分离高斯模糊；使用预乘 alpha，避免出现暗色光晕。 */
@@ -391,6 +437,7 @@ final class BackgroundManager {
         if (layer != null) {
             layer.setVisible(false);
         }
+        progressTailColor = 0xFFFFFFFF;
     }
 
     /** 卡片变透明（露出背景图层）；有背景图时模糊已经烘焙进图片，卡片和窗口不再做背景模糊。 */

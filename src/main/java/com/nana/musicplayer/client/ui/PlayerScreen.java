@@ -7,11 +7,14 @@ import io.github.ssbaxys.lumina.layout.Align;
 import io.github.ssbaxys.lumina.layout.Dim;
 import io.github.ssbaxys.lumina.layout.StackLayout;
 import io.github.ssbaxys.lumina.markup.Bindings;
+import io.github.ssbaxys.lumina.markup.CssProperties;
 import io.github.ssbaxys.lumina.markup.MarkupView;
 import io.github.ssbaxys.lumina.neoforge.LuminaScreen;
 import io.github.ssbaxys.lumina.node.UiRoot;
+import io.github.ssbaxys.lumina.render.Color;
 import io.github.ssbaxys.lumina.style.ModernTheme;
 import io.github.ssbaxys.lumina.style.Styles;
+import io.github.ssbaxys.lumina.style.ThemeVar;
 import io.github.ssbaxys.lumina.widget.Panel;
 import io.github.ssbaxys.lumina.widget.TextField;
 import net.minecraft.client.Minecraft;
@@ -36,6 +39,13 @@ public final class PlayerScreen extends LuminaScreen {
     /** 空格键按住标志，避免键盘重复事件反复切换播放状态。 */
     private boolean spaceHeld;
     private static final String MARKUP = "nanamusicplayer:ui/player_main.html";
+    /** 强调色 30% 透明度的软底，用于当前播放行/选中歌单等背景。 */
+    private static final ThemeVar<Integer> ACCENT_SOFT =
+            ThemeVar.of("nana-accent-soft", Integer.class, 0x4D9F9F9F);
+
+    static {
+        CssProperties.token("--nana-accent-soft", ACCENT_SOFT);
+    }
 
     public PlayerScreen() {
         super(Component.translatable("screen.nanamusicplayer.lumina_player"), PlayerScreen::build);
@@ -196,6 +206,13 @@ public final class PlayerScreen extends LuminaScreen {
                         .signal("settingsAppearance", PlayerWindow.settingsAppearance())
                         .signal("settingsPlaylist", PlayerWindow.settingsPlaylist())
                         .signal("backgroundBlur", PlayerWindow.backgroundBlur())
+                        .signal("accentPickerOpen", PlayerWindow.accentPickerOpen())
+                        .signal("accentPickerColor", PlayerWindow.accentPickerColor())
+                        .handler("open-accent-picker", PlayerWindow::openAccentPicker)
+                        .handler("close-accent-picker", PlayerWindow::closeAccentPicker)
+                        .handler("confirm-accent-picker", PlayerWindow::confirmAccentPicker)
+                        .action("select-accent", (argument, source) ->
+                                PlayerWindow.selectAccentPreset(argument.trim()))
                         .signal("weatherEffectsEnabled", PlayerWindow.weatherEffectsEnabled())
                         .handler("pick-background", BackgroundManager::pickBackground)
                         .handler("clear-background", BackgroundManager::clearBackground)
@@ -274,7 +291,10 @@ public final class PlayerScreen extends LuminaScreen {
                 .fill()
                 .add(view);
 
-        UiRoot uiRoot = new UiRoot(root, ModernTheme.light(0xFF9F9F9F));
+        int accent = 0xFF000000
+                | com.nana.musicplayer.config.MusicPlayerConfig.uiAccentColor();
+        UiRoot uiRoot = new UiRoot(root, ModernTheme.light(accent)
+                .set(ACCENT_SOFT, Color.withAlpha(accent, 0x4D)));
         // 统一的提示框外观：磨砂玻璃加折射边缘。
         HoverTip.applyStyle(uiRoot);
         return uiRoot;

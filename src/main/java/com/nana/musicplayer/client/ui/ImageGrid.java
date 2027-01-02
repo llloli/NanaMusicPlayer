@@ -115,7 +115,7 @@ final class ImageGrid extends Widget<ImageGrid> {
         TextMetrics metrics = canvas.textMetrics();
         int accent = style.get(Styles.ACCENT_COLOR);
         if (accent == 0) {
-            accent = 0xFF9F9F9F;
+            accent = PlayerWindow.accentColor();
         }
         int text = style.get(Styles.TEXT_COLOR);
         int cols = columns();

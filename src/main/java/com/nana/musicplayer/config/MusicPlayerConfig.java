@@ -52,6 +52,9 @@ public final class MusicPlayerConfig {
     public static final ModConfigSpec.IntValue LYRIC_LINES;
     public static final ModConfigSpec.ConfigValue<String> BACKGROUND_IMAGE;
     public static final ModConfigSpec.ConfigValue<String> APP_TITLE;
+    public static final ModConfigSpec.ConfigValue<String> UI_ACCENT_COLOR;
+    public static final ModConfigSpec.ConfigValue<String> UI_ACCENT_PRESET;
+    public static final ModConfigSpec.ConfigValue<String> UI_ACCENT_CUSTOM;
     public static final ModConfigSpec.DoubleValue BACKGROUND_BLUR;
     public static final ModConfigSpec.BooleanValue WEATHER_EFFECTS_ENABLED;
     public static final ModConfigSpec.BooleanValue FOLLOW_GAMEGUI_ZOOM;
@@ -220,6 +223,18 @@ public final class MusicPlayerConfig {
                 .comment("主界面标题")
                 .define("appTitle", DEFAULT_APP_TITLE);
 
+        UI_ACCENT_COLOR = BUILDER
+                .comment("主界面强调色（#RRGGBB）")
+                .define("uiAccentColor", "#9F9F9F");
+
+        UI_ACCENT_PRESET = BUILDER
+                .comment("当前选中的强调色预设：gray、white、red、yellow、green、purple 或 custom")
+                .define("uiAccentPreset", "gray");
+
+        UI_ACCENT_CUSTOM = BUILDER
+                .comment("自定义强调色；用于设置页 add 图标背景和调色板初始值（#RRGGBB）")
+                .define("uiAccentCustom", "#9F9F9F");
+
         BACKGROUND_BLUR = BUILDER
                 .comment("背景模糊强度，0..1")
                 .defineInRange("backgroundBlur", 0.0d, 0.0d, 1.0d);
@@ -384,6 +399,46 @@ public final class MusicPlayerConfig {
     public static void setLyricColor(int rgb) {
         LYRIC_COLOR.set(String.format("#%06X", rgb & 0xFFFFFF));
         SPEC.save();
+    }
+
+    /** 主界面当前强调色，格式为 0xRRGGBB。 */
+    public static int uiAccentColor() {
+        return parseUiColor(UI_ACCENT_COLOR.get(), 0x9F9F9F);
+    }
+
+    /** 主界面当前强调色对应的预设 id；custom 表示自定义颜色。 */
+    public static String uiAccentPreset() {
+        String value = UI_ACCENT_PRESET.get();
+        return value == null || value.isBlank() ? "gray" : value.trim();
+    }
+
+    /** 最近一次自定义强调色，格式为 0xRRGGBB。 */
+    public static int uiAccentCustomColor() {
+        return parseUiColor(UI_ACCENT_CUSTOM.get(), 0x9F9F9F);
+    }
+
+    /** 同时保存当前强调色、预设 id 和自定义颜色。 */
+    public static void setUiAccentSelection(int color, String preset, int customColor) {
+        int rgb = color & 0xFFFFFF;
+        UI_ACCENT_COLOR.set(String.format("#%06X", rgb));
+        UI_ACCENT_PRESET.set(preset == null || preset.isBlank() ? "gray" : preset);
+        UI_ACCENT_CUSTOM.set(String.format("#%06X", customColor & 0xFFFFFF));
+        SPEC.save();
+    }
+
+    private static int parseUiColor(String value, int fallback) {
+        if (value == null) {
+            return fallback;
+        }
+        String hex = value.trim();
+        if (hex.startsWith("#")) {
+            hex = hex.substring(1);
+        }
+        try {
+            return Integer.parseInt(hex, 16) & 0xFFFFFF;
+        } catch (NumberFormatException e) {
+            return fallback;
+        }
     }
 
     /** 自定义播放器卡片背景图片路径。 */

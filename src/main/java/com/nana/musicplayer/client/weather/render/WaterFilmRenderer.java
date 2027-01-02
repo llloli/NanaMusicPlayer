@@ -14,8 +14,12 @@ import net.neoforged.neoforge.client.event.RegisterShadersEvent;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL12;
 import org.lwjgl.opengl.GL13;
+import org.lwjgl.opengl.GL15;
+import org.lwjgl.opengl.GL21;
 import org.lwjgl.opengl.GL30;
+import org.lwjgl.system.MemoryUtil;
 
+import java.nio.FloatBuffer;
 import java.util.function.Consumer;
 
 /**
@@ -90,6 +94,9 @@ public final class WaterFilmRenderer {
     private static long renderedStaticRevision = Long.MIN_VALUE;
     private static float lastStaticRenderTime = -100f;
     private static boolean renderFailed;
+    /** 所有水痕状态上传共用一块持久 direct buffer，避免每帧把 Java 堆数组交给原生驱动。 */
+    private static FloatBuffer uploadScratch;
+    private static boolean unpackStateWarned;
 
     private static final float[] LENS_PARTICLES =
             new float[WaterFilmSimulation.LENS_CAPACITY * 8];
@@ -465,17 +472,78 @@ public final class WaterFilmRenderer {
 
     private static void uploadFloatTexture(int texture, float[] data,
                                            int width, int height, int format) {
+        RenderSystem.assertOnRenderThread();
+        if (width <= 0 || height <= 0 || data == null) {
+            throw new IllegalArgumentException("Invalid water film upload: "
+                    + width + "x" + height + " data=" + (data == null ? -1 : data.length));
+        }
+        int channels = format == GL11.GL_RED ? 1 : 4;
+        int required = width * height * channels;
+        if (data.length < required) {
+            throw new IllegalArgumentException("Water film upload data too small: need "
+                    + required + " floats, got " + data.length);
+        }
         int previousActive = GL11.glGetInteger(GL13.GL_ACTIVE_TEXTURE);
         int previousTexture = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
+        // 其他渲染链可能留下像素解包 PBO/行跨度状态；客户端内存上传必须先恢复默认值，
+        // 否则驱动会把数组地址当成 PBO 偏移，可能在 nvoglv64 内部直接崩溃。
+        int previousPbo = GL11.glGetInteger(GL21.GL_PIXEL_UNPACK_BUFFER_BINDING);
+        int previousRowLength = GL11.glGetInteger(GL11.GL_UNPACK_ROW_LENGTH);
+        int previousSkipPixels = GL11.glGetInteger(GL11.GL_UNPACK_SKIP_PIXELS);
+        int previousSkipRows = GL11.glGetInteger(GL11.GL_UNPACK_SKIP_ROWS);
+        int previousAlignment = GL11.glGetInteger(GL11.GL_UNPACK_ALIGNMENT);
+        boolean customUnpack = previousPbo != 0 || previousRowLength != 0
+                || previousSkipPixels != 0 || previousSkipRows != 0
+                || previousAlignment != 4;
         try {
+            if (customUnpack) {
+                if (!unpackStateWarned) {
+                    unpackStateWarned = true;
+                    NanaMusicPlayer.LOGGER.warn(
+                            "[weather] reset non-default GL unpack state before texture upload: "
+                                    + "pbo={}, rowLength={}, skipPixels={}, skipRows={}, alignment={}",
+                            previousPbo, previousRowLength, previousSkipPixels,
+                            previousSkipRows, previousAlignment);
+                }
+                if (previousPbo != 0) {
+                    GL15.glBindBuffer(GL21.GL_PIXEL_UNPACK_BUFFER, 0);
+                }
+                GL11.glPixelStorei(GL11.GL_UNPACK_ROW_LENGTH, 0);
+                GL11.glPixelStorei(GL11.GL_UNPACK_SKIP_PIXELS, 0);
+                GL11.glPixelStorei(GL11.GL_UNPACK_SKIP_ROWS, 0);
+                GL11.glPixelStorei(GL11.GL_UNPACK_ALIGNMENT, 4);
+            }
             GL13.glActiveTexture(GL13.GL_TEXTURE0);
             GL11.glBindTexture(GL11.GL_TEXTURE_2D, texture);
+            FloatBuffer buffer = uploadScratch(required);
+            buffer.clear();
+            buffer.put(data, 0, required);
+            buffer.flip();
             GL11.glTexSubImage2D(GL11.GL_TEXTURE_2D, 0, 0, 0, width, height,
-                    format, GL11.GL_FLOAT, data);
+                    format, GL11.GL_FLOAT, buffer);
         } finally {
+            if (customUnpack) {
+                GL11.glPixelStorei(GL11.GL_UNPACK_ALIGNMENT, previousAlignment);
+                GL11.glPixelStorei(GL11.GL_UNPACK_SKIP_ROWS, previousSkipRows);
+                GL11.glPixelStorei(GL11.GL_UNPACK_SKIP_PIXELS, previousSkipPixels);
+                GL11.glPixelStorei(GL11.GL_UNPACK_ROW_LENGTH, previousRowLength);
+                if (previousPbo != 0) {
+                    GL15.glBindBuffer(GL21.GL_PIXEL_UNPACK_BUFFER, previousPbo);
+                }
+            }
             GL11.glBindTexture(GL11.GL_TEXTURE_2D, previousTexture);
             GL13.glActiveTexture(previousActive);
         }
+    }
+
+    private static FloatBuffer uploadScratch(int floats) {
+        if (uploadScratch == null || uploadScratch.capacity() < floats) {
+            if (uploadScratch != null) {
+                MemoryUtil.memFree(uploadScratch);
+            }
+            uploadScratch = MemoryUtil.memAllocFloat(floats);
+        }
+        return uploadScratch;
     }
 
     /** 主界面关闭时释放离屏目标与粒子纹理；着色器实例由资源重载生命周期管理。 */

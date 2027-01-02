@@ -92,15 +92,21 @@ final class PlaylistSelectionHighlight extends Widget<PlaylistSelectionHighlight
         // 与行宽一致：VirtualList 现在始终为滚动条预留槽位。
         float width = list.width() - list.padding().horizontal() - 6f;   // BAR_WIDTH (4) + 2
         float top = y.get();
+        // 与 VirtualList 的内容裁剪区保持一致：封面等行内容会在列表内容区边界消失，
+        // 高亮条不能继续显示到宿主/滚动条预留区，否则两者会在滚动到列表边缘时错位。
+        float clipX = list.screenX() - screenX() + list.padding().left();
+        float clipY = list.screenY() - screenY() + list.padding().top();
+        float clipW = Math.max(0f, list.width() - list.padding().horizontal());
+        float clipH = Math.max(0f, list.height() - list.padding().vertical());
         canvas.save();
-        canvas.clipRect(0f, 0f, width(), height());
+        canvas.clipRect(clipX, clipY, clipW, clipH);
         canvas.drawBackdropBlur(targetX, top, width, rowHeight, Radii.all(CORNER), BLUR);
         canvas.fillRoundRect(targetX, top, width, rowHeight, Radii.all(CORNER),
                 Brush.solid(0x09000000));
         GlassStyle.rim(canvas, targetX, top, width, rowHeight, Radii.all(CORNER));
         // 选中指示条随高亮带一起移动。
         canvas.fillRoundRect(targetX + 2f, top + (rowHeight - 14f) / 2f, 2f, 14f,
-                Radii.all(1f), Brush.solid(0xFF9F9F9F));
+                Radii.all(1f), Brush.solid(PlayerWindow.accentColor()));
         canvas.restore();
     }
 }

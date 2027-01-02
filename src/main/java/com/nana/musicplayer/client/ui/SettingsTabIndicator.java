@@ -60,7 +60,7 @@ final class SettingsTabIndicator extends Widget<SettingsTabIndicator> implements
         // 使用主题强调色着色，使选中态跟随主题颜色。
         int accent = style.get(Styles.ACCENT_COLOR);
         if (accent == 0) {
-            accent = 0xFF9F9F9F;
+            accent = PlayerWindow.accentColor();
         }
         // 与悬停行占位相同，但颜色稍强，保证选中态清晰可辨。
         canvas.fillRoundRect(barX, y.get(), barWidth, barHeight, Radii.all(6f),

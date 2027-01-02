@@ -312,6 +312,8 @@
             <column class="settings-group">
               <row class="settings-row">
                 <label class="settings-row-label">设定歌曲本地缓存上限值</label>
+                <label class="settings-font-hint">1G = 1024MB</label>
+                <column class="settings-text-hint-gap"/>
                 <spacer/>
                 <select id="cache-limit-select" class="settings-select" bind="cacheLimit"
                         options="none,1G,2G,5G" labels="不缓存,1G,2G,5G" sound="false"
@@ -375,6 +377,34 @@
 
           <column id="settings-page-appearance" class="settings-page settings-page-appearance" if="settingsAppearance">
             <scroll id="settings-appearance-scroll" class="settings-scroll">
+            <label class="settings-group-title"><textbg>主题强调色</textbg></label>
+              <column class="settings-title-gap"/>
+            <column class="settings-group settings-group-padded">
+              <row class="accent-swatch-row">
+                <column id="accent-swatch-gray" class="accent-swatch" on-click="select-accent:gray">
+                  <img id="accent-yes-gray" src="luminaui:dynamic/nanamusicplayer/icons/yes.png" size="8"/>
+                </column>
+                <column id="accent-swatch-white" class="accent-swatch" on-click="select-accent:white">
+                  <img id="accent-yes-white" src="luminaui:dynamic/nanamusicplayer/icons/yes.png" size="8"/>
+                </column>
+                <column id="accent-swatch-red" class="accent-swatch" on-click="select-accent:red">
+                  <img id="accent-yes-red" src="luminaui:dynamic/nanamusicplayer/icons/yes.png" size="8"/>
+                </column>
+                <column id="accent-swatch-yellow" class="accent-swatch" on-click="select-accent:yellow">
+                  <img id="accent-yes-yellow" src="luminaui:dynamic/nanamusicplayer/icons/yes.png" size="8"/>
+                </column>
+                <column id="accent-swatch-green" class="accent-swatch" on-click="select-accent:green">
+                  <img id="accent-yes-green" src="luminaui:dynamic/nanamusicplayer/icons/yes.png" size="8"/>
+                </column>
+                <column id="accent-swatch-purple" class="accent-swatch" on-click="select-accent:purple">
+                  <img id="accent-yes-purple" src="luminaui:dynamic/nanamusicplayer/icons/yes.png" size="8"/>
+                </column>
+                <column id="accent-swatch-custom" class="accent-swatch" on-click="open-accent-picker">
+                  <img src="luminaui:dynamic/nanamusicplayer/icons/add.png" size="10"/>
+                </column>
+              </row>
+            </column>
+              <column class="settings-title-gap"/>
             <label class="settings-group-title"><textbg>主页背景</textbg></label>
               <column class="settings-title-gap"/>
             <column class="settings-group settings-group-padded">
@@ -731,6 +761,16 @@
     </column>
 
     <label id="toast-message" class="toast" if="toastVisible"></label>
+
+    <column id="accent-picker-backdrop" class="dialog-backdrop" if="accentPickerOpen" on-click="close-accent-picker"/>
+    <column id="accent-picker-card" class="accent-picker-card" if="accentPickerOpen">
+      <label class="dialog-title">选择主题强调色</label>
+      <color-picker id="accent-picker" bind="accentPickerColor" alpha="false"/>
+      <row class="dialog-actions">
+        <button class="dialog-btn" sound="false" on-click="close-accent-picker">取消</button>
+        <button class="dialog-btn" sound="false" on-click="confirm-accent-picker">确定</button>
+      </row>
+    </column>
 
     <column id="logout-backdrop" class="dialog-backdrop" if="logoutConfirmOpen" on-click="cancel-logout"/>
 

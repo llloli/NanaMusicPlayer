@@ -9,6 +9,7 @@ import io.github.ssbaxys.lumina.layout.Dim;
 import io.github.ssbaxys.lumina.reactive.Signal;
 import io.github.ssbaxys.lumina.render.Brush;
 import io.github.ssbaxys.lumina.render.Canvas;
+import io.github.ssbaxys.lumina.render.ColorStops;
 import io.github.ssbaxys.lumina.render.Radii;
 import io.github.ssbaxys.lumina.style.State;
 import io.github.ssbaxys.lumina.style.Styles;
@@ -24,6 +25,8 @@ import io.github.ssbaxys.lumina.widget.Widget;
 final class SeekBar extends Widget<SeekBar> {
     private static final float TRACK = 3f;
     private static final float TRACK_HOVER = 5f;
+    /** 尾端渐变固定使用 48 个界面像素，不随已播长度变长。 */
+    private static final float TAIL_GRADIENT_WIDTH = 48f;
 
     private final Signal<Float> value;
     private AnimatedFloat trackHeight;
@@ -105,12 +108,23 @@ final class SeekBar extends Widget<SeekBar> {
         float cy = height() / 2f;
         Radii track = Radii.all(th / 2f);
         // 底槽 + 已播进度，圆角轨道占满整条宽度。
-        canvas.fillRoundRect(0f, cy - th / 2f, w, th, track, Brush.solid(0x50808080));
+        canvas.fillRoundRect(0f, cy - th / 2f, w, th, track, Brush.solid(0x20808080));
         // 进度 0 时先显示起点圆点（直径 th），之后从圆点右缘直接按进度增长，
         // 不再等真实进度走满 th 才动；t=1 时正好铺满整条轨道（终点对准）。
         float span = Math.max(0f, w - th);
         float fillW = Math.min(w, th + span * t);
-        canvas.fillRoundRect(0f, cy - th / 2f, fillW, th, track,
-                Brush.solid(accent));
+        // 左段保持当前呼吸色，右端固定宽度渐变为背景图主色并提亮 50%；
+        // 没有背景图时 BackgroundManager 返回白色。进度不足一个渐变宽度时，
+        // 渐变压缩到整个已播部分，避免出现空白。
+        int tail = BackgroundManager.progressTailColor();
+        float tailStart = fillW > 0f
+                ? Math.max(0f, 1f - TAIL_GRADIENT_WIDTH / fillW)
+                : 0f;
+        Brush fill = tail == accent
+                ? Brush.solid(accent)
+                : Brush.linear(90f, ColorStops.of(
+                        new float[]{0f, tailStart, 1f},
+                        new int[]{accent, accent, tail}));
+        canvas.fillRoundRect(0f, cy - th / 2f, fillW, th, track, fill);
     }
 }

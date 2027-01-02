@@ -92,6 +92,14 @@ public final class CoverColors {
         return paletteForSong(song).progress();
     }
 
+    /** 任意图片的主色，供背景图等非封面取色场景复用同一套量化规则。 */
+    public static int forImage(BufferedImage image) {
+        if (image == null) {
+            return 0xFFFFFF;
+        }
+        return dominant(image).progress() & 0xFFFFFF;
+    }
+
     private static Palette paletteForSong(SongInfo song) {
         if (song == null || song.coverUrl() == null || song.coverUrl().isBlank()) {
             return normal(0xFFFFFF);
